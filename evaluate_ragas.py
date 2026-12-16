@@ -93,7 +93,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, required=True, help="Reviewed JSONL dataset")
     parser.add_argument("--output", type=Path, default=Path("reports/ragas_results.json"))
-    parser.add_argument("--model", default=os.getenv("RAGAS_MODEL", "gemini-2.0-flash"))
+    parser.add_argument("--model", default=os.getenv("RAGAS_MODEL", os.getenv("SCHOLARLENS_GEMINI_MODEL", "gemini-3.8-flash")))
     args = parser.parse_args()
 
     rows = read_dataset(args.input)
