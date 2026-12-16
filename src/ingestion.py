@@ -127,11 +127,11 @@ class MultiDocumentProcessor:
                 else:
                     from src.paddle_ocr import recognize_pdf_page
                     read_page = lambda path, page_idx: recognize_pdf_page(path, page_idx)
-                self.last_ocr_info["enabled"] = True
                 for idx in candidate_pages:
                     self.last_ocr_info["pages_attempted"] += 1
                     try:
                         ocr_text = self.clean_text(read_page(file_path, idx))
+                        self.last_ocr_info["enabled"] = True
                         if ocr_text:
                             native_text = page_texts[idx]
                             # Preserve any short native header/footer and avoid
