@@ -137,7 +137,7 @@ class MultiDocumentProcessor:
                             # Preserve any short native header/footer and avoid
                             # duplicating it when OCR sees the same words.
                             if native_text and native_text.casefold() not in ocr_text.casefold():
-                                page_texts[idx] = self.clean_text(native_text + "\\n" + ocr_text)
+                                page_texts[idx] = self.clean_text(native_text + "\n" + ocr_text)
                             else:
                                 page_texts[idx] = ocr_text
                             self.last_ocr_info["pages_recognized"] += 1
