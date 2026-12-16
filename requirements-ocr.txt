@@ -1,0 +1,5 @@
+# Optional CPU OCR dependencies for image-based PDF pages.
+# GPU users should install the matching paddlepaddle-gpu wheel first
+# using Paddle's official installation selector, then install paddlex[ocr].
+paddlepaddle>=3.0.0
+paddlex[ocr]>=3.0.0
