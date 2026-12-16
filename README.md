@@ -166,7 +166,7 @@ Ollama must remain running on the same computer as the app. In **Cloud API (Gemi
 
 ### Optional OCR for scanned PDF pages
 
-PDF text extraction remains the default. PaddleOCR is initialized only for pages where native extraction returns fewer than 30 characters; it does not run on ordinary text-rich pages. OCR text is stored with its original PDF page number and enters the same search index as extracted text. If PaddleOCR is not installed, ingestion continues and reports that OCR was skipped.
+PDF text extraction remains the default. PaddleOCR is initialized only for pages where native extraction returns fewer than 30 characters; it does not run on ordinary text-rich pages. Processing is capped at 12 candidate pages per PDF by default to keep large uploads responsive. Change `SCHOLARLENS_MAX_OCR_PAGES_PER_PDF` to raise the cap or set it to `0` to disable OCR. OCR text is stored with its original PDF page number and enters the same search index as extracted text. If PaddleOCR is not installed, ingestion continues and reports that OCR was skipped.
 
 Install the optional CPU OCR profile from the project root:
 
