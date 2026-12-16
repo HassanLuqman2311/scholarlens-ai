@@ -33,3 +33,22 @@ def test_paddle_ocr_only_runs_on_empty_pdf_pages(tmp_path):
     assert registry["mixed.pdf"]["ocr"]["pages_attempted"] == 1
     assert registry["mixed.pdf"]["ocr"]["pages_recognized"] == 1
     assert registry["mixed.pdf"]["ocr"]["skipped_pages"] == 1
+
+
+def test_ocr_page_limit_bounds_work(tmp_path, monkeypatch):
+    pdf_path = tmp_path / "many_blank_pages.pdf"
+    buffer = BytesIO()
+    pdf = canvas.Canvas(buffer)
+    for _ in range(3):
+        pdf.showPage()
+    pdf.save()
+    pdf_path.write_bytes(buffer.getvalue())
+    monkeypatch.setenv("SCHOLARLENS_MAX_OCR_PAGES_PER_PDF", "1")
+    calls = []
+
+    processor = MultiDocumentProcessor(ocr_reader=lambda path, page_index: calls.append(page_index) or "")
+    _, registry = processor.process_multiple_files([str(pdf_path)])
+
+    assert calls == [0]
+    assert registry["many_blank_pages.pdf"]["ocr"]["candidate_pages"] == 3
+    assert registry["many_blank_pages.pdf"]["ocr"]["pages_skipped_by_limit"] == 2
