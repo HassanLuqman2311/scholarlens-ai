@@ -1,0 +1,1 @@
+{"question":"What is Reciprocal Rank Fusion?","answer":"Reciprocal Rank Fusion combines ranked lists by summing reciprocal rank contributions.","retrieved_contexts":["RRF scores a document by summing 1/(k + rank) across ranked result lists."],"reference":"RRF combines ranked lists by summing reciprocal rank contributions."}
