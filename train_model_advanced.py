@@ -46,6 +46,9 @@ def load_pairs(path: Path) -> list[tuple[str, str]]:
         )
     if len(set(pairs)) != len(pairs):
         raise ValueError("Duplicate query/positive pairs found; deduplicate the training data first.")
+    normalized_passages = [positive.casefold() for _, positive in pairs]
+    if len(set(normalized_passages)) != len(normalized_passages):
+        raise ValueError("Repeated positive passages can become false negatives in in-batch contrastive training.")
     return pairs
 
 
@@ -103,7 +106,7 @@ def train(
         training_pairs,
         shuffle=True,
         batch_size=batch_size,
-        drop_last=False,
+        drop_last=True,
         generator=torch.Generator().manual_seed(seed),
     )
     start = time.perf_counter()
