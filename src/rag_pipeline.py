@@ -28,7 +28,7 @@ except ImportError:
 
 class ScholarLensPipeline:
     """
-    Multi-Document RAG Synthesis Engine with Grounded Self-Reflective Guardrail.
+    Multi-Document RAG engine with a bounded evidence-based answer review.
     Supports local offline models (CUDA / CPU auto-detection), Cloud API fallback,
     and extractive evidence synthesis.
     """
