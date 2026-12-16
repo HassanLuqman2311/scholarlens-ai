@@ -16,7 +16,7 @@ from typing import Any
 
 from google import genai
 from ragas.llms import llm_factory
-from ragas.metrics.collections import ContextPrecision, ContextRecall, Faithfulness
+from ragas.metrics.collections import ContextPrecision, ContextRecall, ContextUtilization, Faithfulness
 
 
 def read_dataset(path: Path) -> list[dict[str, Any]]:
@@ -55,6 +55,7 @@ async def run_evaluation(rows: list[dict[str, Any]], model_name: str) -> list[di
     judge = llm_factory(model_name, provider="google", client=client)
     faithfulness = Faithfulness(llm=judge)
     precision = ContextPrecision(llm=judge)
+    utilization = ContextUtilization(llm=judge)
     recall = ContextRecall(llm=judge)
 
     results = []
@@ -65,15 +66,24 @@ async def run_evaluation(rows: list[dict[str, Any]], model_name: str) -> list[di
             "retrieved_contexts": row["retrieved_contexts"],
         }
         faith = await faithfulness.ascore(**inputs)
-        precision_score = await precision.ascore(**inputs)
-        scores = {
-            "faithfulness": float(faith.value),
-            "context_precision": float(precision_score.value),
-        }
+        scores = {"faithfulness": float(faith.value)}
         reference = row.get("reference")
         if isinstance(reference, str) and reference.strip():
-            recall_score = await recall.ascore(**inputs, reference=reference)
+            precision_score = await precision.ascore(
+                user_input=row["question"],
+                reference=reference,
+                retrieved_contexts=row["retrieved_contexts"],
+            )
+            recall_score = await recall.ascore(
+                user_input=row["question"],
+                reference=reference,
+                retrieved_contexts=row["retrieved_contexts"],
+            )
+            scores["context_precision"] = float(precision_score.value)
             scores["context_recall"] = float(recall_score.value)
+        else:
+            utilization_score = await utilization.ascore(**inputs)
+            scores["context_utilization"] = float(utilization_score.value)
         results.append({"case": index, **scores})
         print(f"Evaluated {index}/{len(rows)}: {scores}")
     return results
