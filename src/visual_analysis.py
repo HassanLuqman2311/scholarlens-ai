@@ -1,26 +1,31 @@
 """Automatic visual-content extraction for uploaded research files."""
 
 from io import BytesIO
+import hashlib
+import os
 import re
+import time
 from typing import Dict, List, Tuple
 
 from pypdf import PdfReader
+from src.genai_client import create_gemini_client
 
 
 MAX_PDF_BYTES = 50 * 1024 * 1024
 MAX_PDF_PAGES = 1000
+DEFAULT_MAX_VISUAL_PAGES_PER_PDF = 12
 DEFAULT_VISION_MODEL = "gemini-3.8-flash"
 DEFAULT_LOCAL_VISION_MODEL = "qwen3-vl:2b-instruct"
+MAX_VISUAL_CACHE_ENTRIES = 128
 
 
 def _gemini_client(api_key: str):
     if not api_key:
         raise ValueError("A Gemini API key is required to analyze images and diagrams.")
     try:
-        from google import genai
+        return create_gemini_client(api_key)
     except ImportError as exc:
         raise ImportError("Install the project's `google-genai` dependency for visual analysis.") from exc
-    return genai.Client(api_key=api_key)
 
 
 def _describe_image(client, image_bytes: bytes, mime_type: str, prompt: str, model_name: str) -> str:
@@ -51,10 +56,10 @@ def _describe_image_local(image_bytes: bytes, prompt: str, model_name: str) -> s
 
 
 def _describe_for_backend(image_bytes: bytes, mime_type: str, prompt: str, api_key: str,
-                          model_name: str, backend: str) -> str:
+                          model_name: str, backend: str, client=None) -> str:
     if backend == "ollama":
         return _describe_image_local(image_bytes, prompt, model_name)
-    return _describe_image(_gemini_client(api_key), image_bytes, mime_type, prompt, model_name)
+    return _describe_image(client or _gemini_client(api_key), image_bytes, mime_type, prompt, model_name)
 
 
 def _vision_chunk(doc_name: str, location: str, description: str, chunk_id: str, page: int, global_id: int) -> Dict:
@@ -71,6 +76,29 @@ def _vision_chunk(doc_name: str, location: str, description: str, chunk_id: str,
         "char_length": len(text),
         "content_type": "visual_description",
     }
+
+
+def _safe_provider_error(exc: Exception, api_key: str = "") -> str:
+    message = str(exc)
+    if api_key:
+        message = message.replace(api_key, "[REDACTED]")
+    return f"{type(exc).__name__}: {message[:500]}"
+
+
+def _visual_cache_key(image_bytes: bytes, mime_type: str, prompt: str, model_name: str, backend: str, api_key: str = "") -> str:
+    digest = hashlib.sha256()
+    key_fingerprint = hashlib.sha256(api_key.encode("utf-8")).hexdigest() if api_key else "local"
+    for value in (mime_type, prompt, model_name, backend, key_fingerprint):
+        digest.update(value.encode("utf-8"))
+        digest.update(b"\0")
+    digest.update(image_bytes)
+    return digest.hexdigest()
+
+
+def _remember_visual(cache: Dict[str, str], key: str, description: str) -> None:
+    cache[key] = description
+    while len(cache) > MAX_VISUAL_CACHE_ENTRIES:
+        cache.pop(next(iter(cache)))
 
 
 def _render_pdf_page(document, page_number: int, scale: float = 1.8) -> bytes:
@@ -90,6 +118,8 @@ def analyze_pdf_visuals(
     global_id_start: int = 0,
     model_name: str = DEFAULT_VISION_MODEL,
     backend: str = "gemini",
+    metrics: Dict = None,
+    visual_cache: Dict[str, str] = None,
 ) -> Tuple[List[Dict], int, List[str]]:
     """Find figure-bearing/scanned pages and add vision descriptions as RAG chunks."""
     if not pdf_bytes:
@@ -109,12 +139,23 @@ def analyze_pdf_visuals(
 
     if backend not in {"gemini", "ollama"}:
         raise ValueError("Vision backend must be 'gemini' or 'ollama'.")
-    if backend == "gemini":
-        _gemini_client(api_key)
+    vision_client = _gemini_client(api_key) if backend == "gemini" else None
     pdf_doc = fitz.open(stream=pdf_bytes, filetype="pdf")
     visual_chunks: List[Dict] = []
     candidate_pages = 0
     errors: List[str] = []
+    request_failures = 0
+    request_seconds: List[float] = []
+    render_seconds: List[float] = []
+    analysis_started = time.perf_counter()
+    max_visual_pages = int(os.getenv(
+        "SCHOLARLENS_MAX_VISUAL_PAGES_PER_PDF",
+        str(DEFAULT_MAX_VISUAL_PAGES_PER_PDF),
+    ))
+    if max_visual_pages < 1:
+        raise ValueError("Visual page limit must be at least one.")
+    skipped_pages = 0
+    cache_hits = 0
     caption_pattern = re.compile(r"\b(?:fig(?:ure)?|chart|diagram|scheme)\s*\d*\b", re.IGNORECASE)
     try:
         for page_index in range(page_count):
@@ -127,7 +168,12 @@ def analyze_pdf_visuals(
             if not has_visual:
                 continue
             candidate_pages += 1
+            if candidate_pages > max_visual_pages:
+                skipped_pages += 1
+                continue
+            render_started = time.perf_counter()
             image_bytes = _render_pdf_page(pdf_doc, page_no)
+            render_seconds.append(time.perf_counter() - render_started)
             prompt = f"""This is page {page_no} of an academic document. Extract the page's meaningful visual information for later text search.
 Describe each visible figure, chart, table, or diagram. Include its figure number if visible, purpose, labels, axes, values that are clearly legible, arrows, stages, and relationships. Transcribe important text embedded in graphics. If selectable text below is empty, also transcribe the page's readable text so scanned pages remain searchable.
 Do not guess unreadable details. Return concise factual prose. If the page has no meaningful visual content, return exactly NO_VISUAL_CONTENT.
@@ -135,8 +181,21 @@ Do not guess unreadable details. Return concise factual prose. If the page has n
 Selectable page text:
 {page_text[:10000] or '[No selectable text found]'}
 """
+            request_started = None
             try:
-                description = _describe_for_backend(image_bytes, "image/png", prompt, api_key, model_name, backend)
+                cache_key = _visual_cache_key(image_bytes, "image/png", prompt, model_name, backend, api_key)
+                description = visual_cache.get(cache_key) if visual_cache is not None else None
+                if description is not None:
+                    cache_hits += 1
+                else:
+                    request_started = time.perf_counter()
+                    if backend == "gemini":
+                        description = _describe_for_backend(image_bytes, "image/png", prompt, api_key, model_name, backend, client=vision_client)
+                    else:
+                        description = _describe_for_backend(image_bytes, "image/png", prompt, api_key, model_name, backend)
+                    request_seconds.append(time.perf_counter() - request_started)
+                    if description and visual_cache is not None:
+                        _remember_visual(visual_cache, cache_key, description)
                 if description and "NO_VISUAL_CONTENT" not in description.upper():
                     visual_chunks.append(_vision_chunk(
                         doc_name=doc_name,
@@ -147,10 +206,33 @@ Selectable page text:
                         global_id=global_id_start + len(visual_chunks),
                     ))
             except Exception as exc:
-                errors.append(f"Page {page_no}: {exc}")
+                if request_started is not None:
+                    request_failures += 1
+                    request_seconds.append(time.perf_counter() - request_started)
+                errors.append(f"Page {page_no}: {_safe_provider_error(exc, api_key)}")
     finally:
         pdf_doc.close()
-    return visual_chunks, candidate_pages, errors
+    if skipped_pages:
+        errors.append(
+            f"Skipped {skipped_pages} visual pages after the configured per-PDF limit "
+            f"of {max_visual_pages}; set SCHOLARLENS_MAX_VISUAL_PAGES_PER_PDF to change it."
+        )
+    if metrics is not None:
+        metrics.update({
+            "candidate_pages": candidate_pages,
+            "pages_analyzed": min(candidate_pages, max_visual_pages),
+            "pages_skipped_by_limit": skipped_pages,
+            "cache_hits": cache_hits,
+            "descriptions_created": len(visual_chunks),
+            "request_failures": request_failures,
+            "render_seconds": round(sum(render_seconds), 3),
+            "model_request_seconds": round(sum(request_seconds), 3),
+            "model_request_mean_seconds": round(sum(request_seconds) / len(request_seconds), 3) if request_seconds else 0.0,
+            "total_seconds": round(time.perf_counter() - analysis_started, 3),
+            "backend": backend,
+            "model": model_name,
+        })
+    return visual_chunks, min(candidate_pages, max_visual_pages), errors
 
 
 def analyze_docx_images(
@@ -161,6 +243,8 @@ def analyze_docx_images(
     global_id_start: int = 0,
     model_name: str = DEFAULT_VISION_MODEL,
     backend: str = "gemini",
+    metrics: Dict = None,
+    visual_cache: Dict[str, str] = None,
 ) -> Tuple[List[Dict], int, List[str]]:
     """Describe inline images in a DOCX and attach the descriptions to RAG chunks."""
     try:
@@ -171,12 +255,15 @@ def analyze_docx_images(
     doc = Document(BytesIO(docx_bytes))
     if backend not in {"gemini", "ollama"}:
         raise ValueError("Vision backend must be 'gemini' or 'ollama'.")
-    if backend == "gemini":
-        _gemini_client(api_key)
+    vision_client = _gemini_client(api_key) if backend == "gemini" else None
     visual_chunks: List[Dict] = []
     errors: List[str] = []
     image_count = 0
+    request_seconds: List[float] = []
+    analysis_started = time.perf_counter()
+    cache_hits = 0
     for image_number, shape in enumerate(doc.inline_shapes, start=1):
+        request_started = None
         try:
             blip = shape._inline.graphic.graphicData.pic.blipFill.blip
             image_part = doc.part.related_parts[blip.embed]
@@ -191,7 +278,19 @@ Transcribe visible labels and explain visible components, relationships, axes, a
 Document text context:
 {context_text[:8000] or '[No text context available]'}
 """
-            description = _describe_for_backend(image_bytes, mime_type, prompt, api_key, model_name, backend)
+            cache_key = _visual_cache_key(image_bytes, mime_type, prompt, model_name, backend, api_key)
+            description = visual_cache.get(cache_key) if visual_cache is not None else None
+            if description is not None:
+                cache_hits += 1
+            else:
+                request_started = time.perf_counter()
+                if backend == "gemini":
+                    description = _describe_for_backend(image_bytes, mime_type, prompt, api_key, model_name, backend, client=vision_client)
+                else:
+                    description = _describe_for_backend(image_bytes, mime_type, prompt, api_key, model_name, backend)
+                request_seconds.append(time.perf_counter() - request_started)
+                if description and visual_cache is not None:
+                    _remember_visual(visual_cache, cache_key, description)
             if description:
                 visual_chunks.append(_vision_chunk(
                     doc_name=doc_name,
@@ -203,7 +302,20 @@ Document text context:
                     global_id=global_id_start + len(visual_chunks),
                 ))
         except Exception as exc:
-            errors.append(f"Embedded image {image_number}: {exc}")
+            if request_started is not None:
+                request_seconds.append(time.perf_counter() - request_started)
+            errors.append(f"Embedded image {image_number}: {_safe_provider_error(exc, api_key)}")
+    if metrics is not None:
+        metrics.update({
+            "images_seen": image_count,
+            "descriptions_created": len(visual_chunks),
+            "request_failures": len(errors),
+            "cache_hits": cache_hits,
+            "model_request_seconds": round(sum(request_seconds), 3),
+            "total_seconds": round(time.perf_counter() - analysis_started, 3),
+            "backend": backend,
+            "model": model_name,
+        })
     return visual_chunks, image_count, errors
 
 
@@ -215,16 +327,31 @@ def analyze_image_file(
     global_id: int = 0,
     model_name: str = DEFAULT_VISION_MODEL,
     backend: str = "gemini",
+    metrics: Dict = None,
+    visual_cache: Dict[str, str] = None,
 ) -> Dict:
     """Analyze a directly uploaded image and return a searchable RAG chunk."""
-    description = _describe_for_backend(
-        image_bytes,
-        mime_type,
-        f"Describe this image for document question answering. Transcribe readable text, labels, values, arrows, and relationships. Do not guess unreadable details. Cite it as an image in {doc_name}.",
-        api_key,
-        model_name,
-        backend,
-    )
+    started = time.perf_counter()
+    prompt = f"Describe this image for document question answering. Transcribe readable text, labels, values, arrows, and relationships. Do not guess unreadable details. Cite it as an image in {doc_name}."
+    cache_key = _visual_cache_key(image_bytes, mime_type, prompt, model_name, backend, api_key)
+    description = visual_cache.get(cache_key) if visual_cache is not None else None
+    cache_hit = description is not None
+    if not cache_hit:
+        try:
+            description = _describe_for_backend(image_bytes, mime_type, prompt, api_key, model_name, backend)
+        except Exception as exc:
+            raise RuntimeError(_safe_provider_error(exc, api_key)) from exc
+        if description and visual_cache is not None:
+            _remember_visual(visual_cache, cache_key, description)
+    if metrics is not None:
+        metrics.update({
+            "descriptions_created": 1 if description else 0,
+            "cache_hits": int(cache_hit),
+            "model_request_seconds": 0.0 if cache_hit else round(time.perf_counter() - started, 3),
+            "total_seconds": round(time.perf_counter() - started, 3),
+            "backend": backend,
+            "model": model_name,
+        })
     if not description:
         raise RuntimeError("Vision model returned no description for the image.")
     return _vision_chunk(doc_name, "Image 1", description, f"{doc_name}_visual_img1", 1, global_id)

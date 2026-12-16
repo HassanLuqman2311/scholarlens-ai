@@ -22,6 +22,7 @@ from src.hybrid_store import HybridSearchEngine
 from src.rag_pipeline import ScholarLensPipeline
 from src.evaluation import HallucinationAuditor
 from src.ragas_evaluator import AcademicRagasEvaluator
+from src.session_storage import touch_session_store
 from src.visual_analysis import (
     DEFAULT_VISION_MODEL,
     DEFAULT_LOCAL_VISION_MODEL,
@@ -43,7 +44,12 @@ st.set_page_config(
 def _session_chroma_dir() -> str:
     """Return a persistent Chroma path isolated to this Streamlit browser session."""
     session_id = st.session_state.setdefault("_scholarlens_store_id", uuid.uuid4().hex)
-    return os.path.join(".", "data", "chroma_sessions", session_id)
+    return touch_session_store(os.path.join(".", "data", "chroma_sessions"), session_id)
+
+
+# Refresh the active session heartbeat on every Streamlit rerun so the janitor
+# can distinguish an old store from a currently used browser session.
+_session_chroma_dir()
 
 # ---------------------------------------------------------
 # Executive UI Styling & Design System
@@ -282,6 +288,13 @@ def process_uploaded_documents(uploaded_files):
                 pass
 
 
+def _safe_ui_error(exc: Exception, secret: str = "") -> str:
+    message = str(exc)
+    if secret:
+        message = message.replace(secret, "[REDACTED]")
+    return f"{type(exc).__name__}: {message[:500]}"
+
+
 hw_desc, hw_device = get_hardware_status()
 bm_data = load_benchmark_summary()
 
@@ -413,9 +426,10 @@ with st.sidebar:
                             sample_pdf_bytes, "sample_paper.pdf", gemini_key,
                             global_id_start=len(corpus_chunks),
                             model_name=vision_model, backend=vision_backend,
+                            visual_cache=st.session_state.setdefault("_scholarlens_visual_cache", {}),
                         )
                     except Exception as exc:
-                        visual_chunks, visual_pages, visual_errors = [], 0, [str(exc)]
+                        visual_chunks, visual_pages, visual_errors = [], 0, [_safe_ui_error(exc, gemini_key)]
                 else:
                     visual_chunks, visual_pages, visual_errors = [], 0, []
                 corpus_chunks.extend(visual_chunks)
@@ -435,7 +449,7 @@ with st.sidebar:
     uploaded_files = st.file_uploader(
         "Upload Documents or Images (PDF, DOCX, TXT, MD, CSV, PNG, JPG, WEBP)",
         type=["pdf", "docx", "txt", "md", "csv", "png", "jpg", "jpeg", "webp"],
-        accept_multiple_files=True
+        accept_multiple_files=True,
     )
     st.caption(
         "In Local Model mode, Ollama analyzes PDF figures, DOCX images, and image uploads on this computer. "
@@ -444,15 +458,22 @@ with st.sidebar:
 
     if uploaded_files:
         if st.button("🚀 Ingest & Index Uploaded Documents", type="primary", use_container_width=True, disabled=cloud_config_missing):
+            oversized = [item.name for item in uploaded_files if len(item.getbuffer()) > 50 * 1024 * 1024]
+            if oversized:
+                st.error("These files exceed the 50 MB per-file limit: " + ", ".join(oversized))
+                st.stop()
             with st.spinner("Extracting text and automatically analyzing figures/images..."):
-                t_start = time.time()
+                t_start = time.perf_counter()
+                stage_metrics = {}
                 try:
                     image_extensions = {".png", ".jpg", ".jpeg", ".webp"}
                     text_documents = [
                         item for item in uploaded_files
                         if os.path.splitext(item.name)[1].lower() not in image_extensions
                     ]
+                    parse_started = time.perf_counter()
                     corpus_chunks, doc_registry = process_uploaded_documents(text_documents) if text_documents else ([], {})
+                    stage_metrics["text_parse_seconds"] = round(time.perf_counter() - parse_started, 3)
                 except Exception as exc:
                     st.error(f"Could not ingest the uploaded documents: {exc}")
                     st.stop()
@@ -460,40 +481,48 @@ with st.sidebar:
                 visual_page_count = 0
                 visual_image_count = 0
                 visual_errors = []
+                visual_metrics = []
+                visual_cache = st.session_state.setdefault("_scholarlens_visual_cache", {})
                 if vision_backend == "ollama" or gemini_key:
                     next_global_id = len(corpus_chunks)
                     pdf_names = [name for name, info in doc_registry.items() if info.get("format") == ".PDF"]
                     pdf_uploads = [item for item in uploaded_files if os.path.splitext(item.name)[1].lower() == ".pdf"]
                     for name, item in zip(pdf_names, pdf_uploads):
                         try:
+                            metrics = {}
                             chunks, pages_seen, errors = analyze_pdf_visuals(
                                 item.getvalue(), name, gemini_key, next_global_id,
-                                model_name=vision_model, backend=vision_backend,
+                                model_name=vision_model, backend=vision_backend, metrics=metrics,
+                                visual_cache=visual_cache,
                             )
+                            visual_metrics.append(metrics)
                             corpus_chunks.extend(chunks)
                             next_global_id += len(chunks)
                             visual_page_count += pages_seen
                             visual_errors.extend([f"{name} — {error}" for error in errors])
                         except Exception as exc:
-                            visual_errors.append(f"{name}: {exc}")
+                            visual_errors.append(f"{name}: {_safe_ui_error(exc, gemini_key)}")
 
                     docx_names = [name for name, info in doc_registry.items() if info.get("format") == ".DOCX"]
                     docx_uploads = [item for item in uploaded_files if os.path.splitext(item.name)[1].lower() == ".docx"]
                     for name, item in zip(docx_names, docx_uploads):
                         try:
+                            metrics = {}
                             document_context = "\n".join(
                                 chunk["text"] for chunk in corpus_chunks if chunk.get("doc_name") == name
                             )
                             chunks, images_seen, errors = analyze_docx_images(
                                 item.getvalue(), name, gemini_key, document_context, next_global_id,
-                                model_name=vision_model, backend=vision_backend,
+                                model_name=vision_model, backend=vision_backend, metrics=metrics,
+                                visual_cache=visual_cache,
                             )
+                            visual_metrics.append(metrics)
                             corpus_chunks.extend(chunks)
                             next_global_id += len(chunks)
                             visual_image_count += images_seen
                             visual_errors.extend([f"{name} — {error}" for error in errors])
                         except Exception as exc:
-                            visual_errors.append(f"{name}: {exc}")
+                            visual_errors.append(f"{name}: {_safe_ui_error(exc, gemini_key)}")
 
                     image_labels = set(doc_registry)
                     for item in uploaded_files:
@@ -512,24 +541,31 @@ with st.sidebar:
                                 ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                                 ".png": "image/png", ".webp": "image/webp",
                             }[ext]
+                            metrics = {}
                             corpus_chunks.append(analyze_image_file(
                                 item.getvalue(), name, mime_type, gemini_key, len(corpus_chunks),
-                                model_name=vision_model, backend=vision_backend,
+                                model_name=vision_model, backend=vision_backend, metrics=metrics,
+                                visual_cache=visual_cache,
                             ))
+                            visual_metrics.append(metrics)
                             visual_image_count += 1
                             doc_registry[name] = {
                                 "pages": 1, "total_chars": 0, "format": ext.upper(),
                                 "source_unit": "image", "file_path": name,
                             }
                         except Exception as exc:
-                            visual_errors.append(f"{name}: {exc}")
+                            visual_errors.append(f"{name}: {_safe_ui_error(exc, gemini_key)}")
 
                 if not corpus_chunks:
                     st.error("No readable text or analyzable visual content was found. Start Ollama with the selected vision model, or configure Gemini in Cloud mode.")
                     st.stop()
 
                 engine = HybridSearchEngine(persist_dir=_session_chroma_dir())
+                index_started = time.perf_counter()
                 engine.index_corpus(corpus_chunks)
+                stage_metrics["index_seconds"] = round(time.perf_counter() - index_started, 3)
+                stage_metrics["total_seconds"] = round(time.perf_counter() - t_start, 3)
+                stage_metrics["visual_analysis"] = visual_metrics
 
                 pipeline_mode = "cloud" if "Cloud" in engine_mode else "local"
                 rag_pipeline = get_cached_pipeline(
@@ -550,13 +586,16 @@ with st.sidebar:
                 st.session_state["visual_analysis_errors"] = visual_errors
                 st.session_state["visual_analysis_enabled"] = vision_backend == "ollama" or bool(gemini_key)
                 st.session_state["total_chunks"] = len(corpus_chunks)
-                st.session_state["ingestion_time"] = round(time.time() - t_start, 2)
+                st.session_state["ingestion_time"] = stage_metrics["total_seconds"]
+                st.session_state["ingestion_metrics"] = stage_metrics
                 st.session_state.messages = []
                 st.success(
                     f"Indexed {len(corpus_chunks)} chunks across {len(doc_registry)} documents "
                     f"in {st.session_state['ingestion_time']}s. "
                     f"Visual pages analyzed: {visual_page_count}; standalone/DOCX images analyzed: {visual_image_count}."
                 )
+                with st.expander("Ingestion performance details"):
+                    st.json(stage_metrics)
                 if vision_backend == "gemini" and not gemini_key:
                     st.warning("No Gemini key provided: text was indexed, but images, diagrams, and scanned pages were not visually analyzed.")
                 for error in visual_errors[:8]:
@@ -741,8 +780,9 @@ with tab_chat:
                     pipeline = st.session_state["pipeline"]
                     ragas = st.session_state["ragas"]
 
-                    t0 = time.time()
+                    t0 = time.perf_counter()
                     is_comp = any(k in active_query.lower() for k in ["compare", "difference", "versus", "vs"])
+                    retrieval_started = time.perf_counter()
                     if is_comp and active_doc_filter is None:
                         per_doc_hits = [
                             engine.hybrid_search(active_query, top_k=2, doc_filter=doc_name)
@@ -761,13 +801,21 @@ with tab_chat:
                         if is_comp and active_doc_filter is not None:
                             is_comp = False
                             st.info("The search is scoped to one document, so this answer will use that document only.")
+                    retrieval_seconds = time.perf_counter() - retrieval_started
+                    generation_started = time.perf_counter()
                     answer, used_sources, guardrail_triggered, confidence = pipeline.generate_grounded_answer(
                         active_query, chunks, is_comparative=is_comp
                     )
-                    latency = round(time.time() - t0, 3)
+                    generation_seconds = time.perf_counter() - generation_started
+                    evaluation_started = time.perf_counter()
                     ragas_metrics = ragas.evaluate_turn(active_query, answer, used_sources)
                     audit_result = st.session_state["auditor"].audit(answer, used_sources)
+                    evaluation_seconds = time.perf_counter() - evaluation_started
                     ragas_metrics["faithfulness"] = audit_result["groundedness_score"]
+                    ragas_metrics["citation_validation"] = audit_result["citation_validation"]
+                    ragas_metrics["generation_status"] = pipeline.last_generation_status
+                    ragas_metrics["generation_error"] = pipeline.last_generation_error
+                    latency = round(time.perf_counter() - t0, 3)
                     support_score = ragas_metrics["faithfulness"]
                     support_label = f"{support_score:.1f}%" if isinstance(support_score, (int, float)) else "N/A"
 
@@ -789,6 +837,33 @@ with tab_chat:
                         <span class="badge-pill badge-lat">⚡ Latency: {latency}s</span>
                     </div>
                     """, unsafe_allow_html=True)
+
+                    citation_check = audit_result["citation_validation"]
+                    status_labels = {
+                        "gemini": "Gemini generated answer",
+                        "local_model": "Local model generated answer",
+                        "evidence_fallback": "Quoted evidence fallback (model unavailable)",
+                        "cloud_failed": "Gemini failed; evidence fallback used",
+                        "guardrail_rejected": "Evidence gate rejected the query",
+                    }
+                    st.caption("Answer path: " + status_labels.get(pipeline.last_generation_status, pipeline.last_generation_status))
+                    if pipeline.last_generation_error:
+                        st.caption("Model request issue: " + html.escape(pipeline.last_generation_error))
+                    if citation_check["status"] == "invalid":
+                        st.warning("Citation check found source references that do not match retrieved chunks: " + ", ".join(citation_check["invalid_citations"]))
+                    elif citation_check["status"] == "no citations" and not guardrail_triggered:
+                        st.warning("This answer has no verifiable source citations.")
+                    else:
+                        st.caption(f"Source check: {citation_check['valid_count']}/{citation_check['citation_count']} citations match retrieved source locations. This checks citation provenance, not whether a claim is entailed by the source.")
+                    with st.expander("Answer performance breakdown"):
+                        st.json({
+                            "retrieval_seconds": round(retrieval_seconds, 3),
+                            "generation_seconds": round(generation_seconds, 3),
+                            "evaluation_seconds": round(evaluation_seconds, 3),
+                            "end_to_end_seconds": latency,
+                            "candidate_chunks": len(chunks),
+                            "returned_sources": len(used_sources),
+                        })
 
                     if used_sources:
                         with st.expander("🔎 View Source Chunks & Multi-Document Attribution"):

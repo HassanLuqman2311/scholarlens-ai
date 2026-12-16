@@ -28,8 +28,34 @@ class HallucinationAuditor:
             self.model = None
 
     def extract_citations(self, text: str) -> List[str]:
-        matches = re.findall(r"\[Doc:\s*([^,\]]+),\s*((?:Page|Block|Section|Rows)\s*[^\]]+)\]", text, flags=re.IGNORECASE)
-        return sorted({f"{doc.strip()}, {location.strip()}" for doc, location in matches})
+        citations = []
+        for match in re.finditer(r"\[Doc:\s*([^\]]+)\]", text, flags=re.IGNORECASE):
+            for citation in match.group(1).split(";"):
+                citation = re.sub(r"^\s*Doc:\s*", "", citation, flags=re.IGNORECASE)
+                parts = citation.strip().split(",", 1)
+                if len(parts) == 2 and parts[0].strip() and parts[1].strip():
+                    citations.append(f"{parts[0].strip()}, {parts[1].strip()}")
+        return sorted(set(citations))
+
+    @staticmethod
+    def validate_citations(citations: List[str], context_chunks: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Check that each citation maps to a retrieved source chunk exactly."""
+        def normalize(value: str) -> str:
+            return " ".join(str(value).casefold().split())
+
+        available = set()
+        for chunk in context_chunks:
+            doc = chunk.get("doc_name", "")
+            location = chunk.get("source_location", f"Page {chunk.get('page', '?')}")
+            available.add(normalize(f"{doc}, {location}"))
+        valid = [citation for citation in citations if normalize(citation) in available]
+        invalid = [citation for citation in citations if normalize(citation) not in available]
+        return {
+            "citation_count": len(citations),
+            "valid_count": len(valid),
+            "invalid_citations": invalid,
+            "status": "no citations" if not citations else ("valid" if not invalid else "invalid"),
+        }
 
     def split_sentences(self, text: str) -> List[str]:
         clean = re.sub(r"\[Doc:\s*[^\]]+\]", "", text, flags=re.IGNORECASE)
@@ -37,6 +63,8 @@ class HallucinationAuditor:
         return [s.strip() for s in raw_sentences if len(s.strip()) > 15]
 
     def audit(self, answer: str, context_chunks: List[Dict[str, Any]]) -> Dict[str, Any]:
+        cited_locations = self.extract_citations(answer)
+        citation_validation = self.validate_citations(cited_locations, context_chunks)
         if "Hallucination Guardrail Triggered" in answer:
             return {
                 "groundedness_score": None,
@@ -44,7 +72,8 @@ class HallucinationAuditor:
                 "status_color": "green",
                 "supported_sentences": 0,
                 "total_sentences": 0,
-                "cited_locations": [],
+                "cited_locations": cited_locations,
+                "citation_validation": citation_validation,
                 "sentence_details": []
             }
 
@@ -55,13 +84,12 @@ class HallucinationAuditor:
                 "status_color": "red",
                 "supported_sentences": 0,
                 "total_sentences": 0,
-                "cited_locations": self.extract_citations(answer),
+                "cited_locations": cited_locations,
+                "citation_validation": citation_validation,
                 "sentence_details": []
             }
 
         sentences = self.split_sentences(answer)
-        cited_locations = self.extract_citations(answer)
-
         if not sentences:
             return {
                 "groundedness_score": None,
@@ -70,6 +98,7 @@ class HallucinationAuditor:
                 "supported_sentences": 0,
                 "total_sentences": 0,
                 "cited_locations": cited_locations,
+                "citation_validation": citation_validation,
                 "sentence_details": []
             }
 
@@ -129,5 +158,6 @@ class HallucinationAuditor:
             "supported_sentences": supported_count,
             "total_sentences": len(sentences),
             "cited_locations": cited_locations,
+            "citation_validation": citation_validation,
             "sentence_details": sentence_details
         }

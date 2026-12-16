@@ -2,6 +2,7 @@ import os
 import re
 from typing import List, Dict, Any, Tuple, Optional
 import numpy as np
+from src.genai_client import create_gemini_client
 
 # Safe PyTorch import
 try:
@@ -57,7 +58,9 @@ class ScholarLensPipeline:
 
         self.generator = None
         self.gemini_client = None
-        self.gemini_model_name = "gemini-3.8-flash"
+        self.last_generation_status = "not_run"
+        self.last_generation_error = None
+        self.gemini_model_name = os.getenv("SCHOLARLENS_GEMINI_MODEL", "gemini-3.8-flash")
 
         if self.mode == "cloud":
             self._init_cloud()
@@ -100,7 +103,7 @@ class ScholarLensPipeline:
             raise ImportError("google-genai package missing.")
         if not self.gemini_api_key:
             raise ValueError("API key required for cloud mode.")
-        self.gemini_client = genai.Client(api_key=self.gemini_api_key)
+        self.gemini_client = create_gemini_client(self.gemini_api_key)
 
     def grade_relevance(
         self,
@@ -171,9 +174,12 @@ class ScholarLensPipeline:
         retrieved_chunks: List[Dict[str, Any]],
         is_comparative: bool = False
     ) -> Tuple[str, List[Dict[str, Any]], bool, float]:
+        self.last_generation_status = "not_run"
+        self.last_generation_error = None
         is_relevant, confidence, reason = self.grade_relevance(query, retrieved_chunks)
 
         if not is_relevant:
+            self.last_generation_status = "guardrail_rejected"
             rejection = (
                 f"⚠️ **Hallucination Guardrail Triggered:**\n\n"
                 f"The question *\"{query}\"* cannot be answered truthfully from the uploaded documents.\n\n"
@@ -213,9 +219,14 @@ CRITICAL CITATION RULES:
                     contents=f"{system_instruction}\n\n{user_prompt}"
                 )
                 if resp.text:
+                    self.last_generation_status = "gemini"
                     return resp.text, retrieved_chunks, False, confidence
             except Exception as exc:
-                print(f"[*] Cloud generation failed; using quoted evidence fallback: {exc}")
+                # Avoid logging raw provider exceptions because they can contain
+                # request details. The UI should clearly expose fallback status.
+                print(f"[*] Cloud generation failed ({type(exc).__name__}); using quoted evidence fallback.")
+                self.last_generation_status = "cloud_failed"
+                self.last_generation_error = type(exc).__name__
 
         # 2. Local Neural Model
         if self.generator is not None:
@@ -235,9 +246,11 @@ CRITICAL CITATION RULES:
                 gen = out[0]["generated_text"]
                 ans = gen.replace(formatted_input, "").strip() if formatted_input in gen else gen.strip()
                 if ans:
+                    self.last_generation_status = "local_model"
                     return ans, retrieved_chunks, False, confidence
             except Exception as exc:
-                print(f"[*] Local generation failed; using quoted evidence fallback: {exc}")
+                print(f"[*] Local generation failed ({type(exc).__name__}); using quoted evidence fallback.")
+                self.last_generation_error = type(exc).__name__
 
         # 3. CPU-Native Extractive Synthesis Fallback
         extracted_paragraphs = []
@@ -254,4 +267,5 @@ CRITICAL CITATION RULES:
             + "\n\n".join(extracted_paragraphs)
             + f"\n\n*Grounded across {len(retrieved_chunks)} verified citations.*"
         )
+        self.last_generation_status = "evidence_fallback"
         return fallback_answer, retrieved_chunks, False, confidence

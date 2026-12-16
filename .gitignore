@@ -2,6 +2,8 @@
 venv/
 env/
 .env
+.env.*
+!.env.example
 
 # Python Bytecode & Cache
 __pycache__/
@@ -11,8 +13,10 @@ __pycache__/
 
 # Data cache & databases (keep samples)
 data/chroma_db/
+data/chroma_sessions/
 data/benchmark_chroma/
 data/test_chroma/
+data/test_chroma_*/
 models/custom_scholarlens_embedder/
 reports/benchmark_results.json
 reports/figures/*.png
@@ -24,3 +28,5 @@ reports/figures/*.png
 Thumbs.db
 .vscode/
 .idea/
+.claude/settings.local.json
+*.ipynb_checkpoints/

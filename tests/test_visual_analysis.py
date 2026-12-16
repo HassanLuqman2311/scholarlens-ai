@@ -24,6 +24,58 @@ def test_vision_chunk_preserves_source_provenance():
     assert chunk["char_length"] == len(chunk["text"])
 
 
+def test_pdf_visual_metrics_report_model_latency(monkeypatch):
+    pdf_buffer = BytesIO()
+    pdf = canvas.Canvas(pdf_buffer)
+    pdf.line(72, 700, 220, 700)
+    pdf.save()
+    monkeypatch.setattr(
+        visual_analysis,
+        "_describe_for_backend",
+        lambda *args, **kwargs: "A line diagram.",
+    )
+    metrics = {}
+    chunks, pages, errors = visual_analysis.analyze_pdf_visuals(
+        pdf_buffer.getvalue(), "metrics.pdf", api_key="", backend="ollama", metrics=metrics
+    )
+
+    assert len(chunks) == 1
+    assert pages == 1
+    assert errors == []
+    assert metrics["descriptions_created"] == 1
+    assert metrics["model_request_seconds"] >= 0
+    assert metrics["total_seconds"] >= metrics["model_request_seconds"]
+
+
+def test_pdf_visual_cache_avoids_repeated_model_request(monkeypatch):
+    pdf_buffer = BytesIO()
+    pdf = canvas.Canvas(pdf_buffer)
+    pdf.line(72, 700, 220, 700)
+    pdf.save()
+    calls = []
+
+    def fake_describe(*args, **kwargs):
+        calls.append(1)
+        return "A cached flow diagram."
+
+    monkeypatch.setattr(visual_analysis, "_describe_for_backend", fake_describe)
+    cache = {}
+    first_metrics, second_metrics = {}, {}
+    visual_analysis.analyze_pdf_visuals(
+        pdf_buffer.getvalue(), "cache.pdf", api_key="", backend="ollama",
+        visual_cache=cache, metrics=first_metrics,
+    )
+    visual_analysis.analyze_pdf_visuals(
+        pdf_buffer.getvalue(), "cache.pdf", api_key="", backend="ollama",
+        visual_cache=cache, metrics=second_metrics,
+    )
+
+    assert len(calls) == 1
+    assert first_metrics["cache_hits"] == 0
+    assert second_metrics["cache_hits"] == 1
+    assert second_metrics["model_request_seconds"] == 0
+
+
 def test_pdf_vector_diagram_is_analyzed_without_external_model(monkeypatch):
     pdf_buffer = BytesIO()
     pdf = canvas.Canvas(pdf_buffer)

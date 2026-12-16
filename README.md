@@ -96,9 +96,9 @@ python setup_check.py
 
 ### 3. Run Automated Assertion Tests
 ```bash
-python test_pipeline.py
+python -m pytest -q
 ```
-*Executes 5 integration tests verifying parsing, chunking, RRF monotonicity, legitimate query acceptance, and out-of-domain query rejection.*
+*Runs the ingestion, retrieval, visual extraction, citation provenance, session-store lifecycle, and guardrail tests. CI runs this suite on pushes and pull requests.*
 
 ### 4. Run Empirical Benchmark & Generate Measured Figures
 ```bash
@@ -161,6 +161,19 @@ streamlit run app.py
 ```
 
 Ollama must remain running on the same computer as the app. In **Cloud API (Gemini)** mode, provide a Gemini API key instead. The app analyzes figure-bearing/scanned PDF pages, inline DOCX images, and standalone PNG/JPG/WEBP uploads at ingestion time. It indexes the descriptions beside extracted text, so the regular chat can answer questions about them. PDF visual analysis is limited to files up to 50 MB and 1,000 pages. Local processing keeps image bytes on the computer; the first Ollama model download requires internet and about 2 GB of disk space. Small labels may still be misread.
+
+### Latency, request limits, and citation checks
+
+Cloud calls use a bounded request timeout and retry transient service responses. Configure them before launching Streamlit:
+
+```bash
+export SCHOLARLENS_GEMINI_TIMEOUT_SECONDS=90
+export SCHOLARLENS_GEMINI_RETRY_ATTEMPTS=2
+export SCHOLARLENS_SESSION_TTL_DAYS=30
+export SCHOLARLENS_MAX_VISUAL_PAGES_PER_PDF=12
+```
+
+On Windows PowerShell, use `$env:SCHOLARLENS_GEMINI_TIMEOUT_SECONDS="90"` and corresponding assignments for the other settings. The UI reports ingestion parsing, visual model calls, indexing, and answer retrieval/generation/evaluation separately. It also checks whether cited document names and locations exist among the retrieved sources. A citation match verifies provenance only; it does not prove the cited passage entails the answer. Per-session Chroma stores are isolated and inactive stores older than the configured TTL are pruned. PDF vision requests default to at most 12 candidate pages per file to bound upload wait time and API use; raise the setting to process more pages. Skipped pages are reported.
 
 ---
 
