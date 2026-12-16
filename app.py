@@ -452,8 +452,8 @@ with st.sidebar:
         accept_multiple_files=True,
     )
     st.caption(
-        "In Local Model mode, Ollama analyzes PDF figures, DOCX images, and image uploads on this computer. "
-        "Cloud mode sends them to Gemini and may use API quota."
+        "Scanned or low-text PDF pages use PaddleOCR when its optional package is installed. "
+        "Diagram/image understanding uses Ollama locally or Gemini in Cloud mode."
     )
 
     if uploaded_files:
@@ -474,6 +474,21 @@ with st.sidebar:
                     parse_started = time.perf_counter()
                     corpus_chunks, doc_registry = process_uploaded_documents(text_documents) if text_documents else ([], {})
                     stage_metrics["text_parse_seconds"] = round(time.perf_counter() - parse_started, 3)
+                    ocr_reports = [
+                        (name, info.get("ocr", {}))
+                        for name, info in doc_registry.items()
+                        if info.get("ocr", {}).get("pages_attempted", 0)
+                    ]
+                    ocr_recovered = sum(report.get("pages_recognized", 0) for _, report in ocr_reports)
+                    ocr_errors = [error for _, report in ocr_reports for error in report.get("errors", [])]
+                    if ocr_recovered:
+                        st.success(f"PaddleOCR extracted text from {ocr_recovered} scanned/low-text PDF page(s).")
+                    if ocr_errors:
+                        st.info(
+                            "Some scanned/low-text pages could not be OCR-processed. "
+                            "Install the optional OCR dependencies with `pip install -r requirements-ocr.txt`; "
+                            "GPU setup instructions are in README.md. Native PDF text extraction is still available."
+                        )
                 except Exception as exc:
                     st.error(f"Could not ingest the uploaded documents: {exc}")
                     st.stop()
