@@ -2,6 +2,7 @@ import os
 import sys
 import tempfile
 import time
+import uuid
 import html
 import json
 from datetime import datetime
@@ -38,6 +39,11 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded"
 )
+
+def _session_chroma_dir() -> str:
+    """Return a persistent Chroma path isolated to this Streamlit browser session."""
+    session_id = st.session_state.setdefault("_scholarlens_store_id", uuid.uuid4().hex)
+    return os.path.join(".", "data", "chroma_sessions", session_id)
 
 # ---------------------------------------------------------
 # Executive UI Styling & Design System
@@ -318,7 +324,7 @@ with st.sidebar:
                 from train_model import train_scholarlens_model
                 train_scholarlens_model(epochs=5)
                 if st.session_state.get("doc_loaded"):
-                    refreshed_engine = HybridSearchEngine(persist_dir="./data/chroma_db")
+                    refreshed_engine = HybridSearchEngine(persist_dir=_session_chroma_dir())
                     refreshed_engine.index_corpus(st.session_state.get("corpus_chunks", []))
                     st.session_state["engine"] = refreshed_engine
                 st.success("Training complete. The active corpus has been re-indexed with the new embedder.")
@@ -383,7 +389,7 @@ with st.sidebar:
                 if not corpus_chunks:
                     st.error("No extractable text was found in the sample PDF.")
                     st.stop()
-                engine = HybridSearchEngine(persist_dir="./data/chroma_db")
+                engine = HybridSearchEngine(persist_dir=_session_chroma_dir())
 
                 pipeline_mode = "cloud" if "Cloud" in engine_mode else "local"
                 rag_pipeline = get_cached_pipeline(
@@ -522,7 +528,7 @@ with st.sidebar:
                     st.error("No readable text or analyzable visual content was found. Start Ollama with the selected vision model, or configure Gemini in Cloud mode.")
                     st.stop()
 
-                engine = HybridSearchEngine(persist_dir="./data/chroma_db")
+                engine = HybridSearchEngine(persist_dir=_session_chroma_dir())
                 engine.index_corpus(corpus_chunks)
 
                 pipeline_mode = "cloud" if "Cloud" in engine_mode else "local"
