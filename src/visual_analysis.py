@@ -198,7 +198,8 @@ Document text context:
                     location=f"Embedded image {image_number}",
                     description=description,
                     chunk_id=f"{doc_name}_visual_img{image_number}",
-                    page=image_number,
+                    # DOCX image order does not reveal a printed page number.
+                    page=0,
                     global_id=global_id_start + len(visual_chunks),
                 ))
         except Exception as exc:
