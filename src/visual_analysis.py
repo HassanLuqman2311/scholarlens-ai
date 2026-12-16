@@ -74,7 +74,7 @@ def _vision_chunk(doc_name: str, location: str, description: str, chunk_id: str,
 
 
 def _render_pdf_page(document, page_number: int, scale: float = 1.8) -> bytes:
-    import fitz
+    import pymupdf as fitz
 
     page = document.load_page(page_number - 1)
     max_dimension = max(page.rect.width, page.rect.height)
@@ -98,7 +98,7 @@ def analyze_pdf_visuals(
         raise ValueError("PDF exceeds the 50 MB visual-analysis limit.")
 
     try:
-        import fitz
+        import pymupdf as fitz
     except ImportError as exc:
         raise ImportError("Install PyMuPDF (`pip install pymupdf`) for automatic PDF visual analysis.") from exc
 
