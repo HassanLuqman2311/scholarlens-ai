@@ -1,5 +1,5 @@
 # 🔬 ScholarLens AI
-### Multi-document hybrid RAG with evidence reflection, RAGAS evaluation, and embedding fine-tuning
+### Multi-Document Self-Reflective Hybrid RAG with Source Provenance, RAGAS Evaluation, and Experimental Embedding Fine-Tuning — Final-Year Capstone
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![License](https://img.shields.io/badge/License-Proprietary%20%2F%20All%20Rights%20Reserved-red.svg)](LICENSE)
