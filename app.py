@@ -477,12 +477,18 @@ with st.sidebar:
                     ocr_reports = [
                         (name, info.get("ocr", {}))
                         for name, info in doc_registry.items()
-                        if info.get("ocr", {}).get("pages_attempted", 0)
+                        if info.get("ocr", {}).get("candidate_pages", 0)
                     ]
                     ocr_recovered = sum(report.get("pages_recognized", 0) for _, report in ocr_reports)
+                    ocr_limited = sum(report.get("pages_skipped_by_limit", 0) for _, report in ocr_reports)
                     ocr_errors = [error for _, report in ocr_reports for error in report.get("errors", [])]
                     if ocr_recovered:
                         st.success(f"PaddleOCR extracted text from {ocr_recovered} scanned/low-text PDF page(s).")
+                    if ocr_limited:
+                        st.warning(
+                            f"PaddleOCR skipped {ocr_limited} additional page(s) due to the per-PDF limit. "
+                            "Set SCHOLARLENS_MAX_OCR_PAGES_PER_PDF to change the limit."
+                        )
                     if ocr_errors:
                         st.info(
                             "Some scanned/low-text pages could not be OCR-processed. "
