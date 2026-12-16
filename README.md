@@ -173,7 +173,7 @@ export SCHOLARLENS_SESSION_TTL_DAYS=30
 export SCHOLARLENS_MAX_VISUAL_PAGES_PER_PDF=12
 ```
 
-On Windows PowerShell, use `$env:SCHOLARLENS_GEMINI_TIMEOUT_SECONDS="360"` and corresponding assignments for the other settings. The UI reports ingestion parsing, visual model calls, indexing, and answer retrieval/generation/evaluation separately. It also checks whether cited document names and locations exist among the retrieved sources. A citation match verifies provenance only; it does not prove the cited passage entails the answer. Per-session Chroma stores are isolated and inactive stores older than the configured TTL are pruned. PDF vision requests default to at most 12 candidate pages per file to bound upload wait time and API use; raise the setting to process more pages. Skipped pages are reported.
+On Windows PowerShell, use `$env:SCHOLARLENS_GEMINI_TIMEOUT_SECONDS="360"` and corresponding assignments for the other settings. The UI reports ingestion parsing, visual model calls, indexing, and answer retrieval/generation/evaluation separately. It validates citation locations against retrieved chunks and estimates how many answer sentences include citations. These are provenance and formatting checks; neither proves the passage entails the answer. Per-session Chroma stores are isolated and inactive stores older than the configured TTL are pruned. PDF vision requests default to at most 12 candidate pages per file to bound upload wait time and API use; raise the setting to process more pages. Skipped pages are reported.
 
 ---
 

@@ -57,6 +57,28 @@ class HallucinationAuditor:
             "status": "no citations" if not citations else ("valid" if not invalid else "invalid"),
         }
 
+    @staticmethod
+    def citation_coverage(answer: str) -> Dict[str, Any]:
+        """Estimate how many answer sentences include an inline source citation."""
+        text = re.sub(r"(?<=[.!?])\s+(?=\[Doc:)", " ", answer, flags=re.IGNORECASE)
+        parts = re.split(r"(?<=[.!?])\s+|\n+", text)
+        claims = [
+            part.strip()
+            for part in parts
+            if len(re.sub(r"\[Doc:\s*[^\]]+\]", "", part, flags=re.IGNORECASE).strip()) > 15
+        ]
+        cited = [part for part in claims if re.search(r"\[Doc:", part, flags=re.IGNORECASE)]
+        uncited = [
+            re.sub(r"\[Doc:\s*[^\]]+\]", "", part, flags=re.IGNORECASE).strip()
+            for part in claims if not re.search(r"\[Doc:", part, flags=re.IGNORECASE)
+        ]
+        return {
+            "claim_sentence_count": len(claims),
+            "cited_claim_sentence_count": len(cited),
+            "coverage_percent": round(100 * len(cited) / len(claims), 1) if claims else None,
+            "uncited_sentences": uncited[:5],
+        }
+
     def split_sentences(self, text: str) -> List[str]:
         clean = re.sub(r"\[Doc:\s*[^\]]+\]", "", text, flags=re.IGNORECASE)
         raw_sentences = re.split(r"(?<=[.!?])\s+", clean)
@@ -65,6 +87,7 @@ class HallucinationAuditor:
     def audit(self, answer: str, context_chunks: List[Dict[str, Any]]) -> Dict[str, Any]:
         cited_locations = self.extract_citations(answer)
         citation_validation = self.validate_citations(cited_locations, context_chunks)
+        citation_coverage = self.citation_coverage(answer)
         if "Hallucination Guardrail Triggered" in answer:
             return {
                 "groundedness_score": None,
@@ -74,6 +97,7 @@ class HallucinationAuditor:
                 "total_sentences": 0,
                 "cited_locations": cited_locations,
                 "citation_validation": citation_validation,
+                "citation_coverage": citation_coverage,
                 "sentence_details": []
             }
 
@@ -86,6 +110,7 @@ class HallucinationAuditor:
                 "total_sentences": 0,
                 "cited_locations": cited_locations,
                 "citation_validation": citation_validation,
+                "citation_coverage": citation_coverage,
                 "sentence_details": []
             }
 
@@ -99,6 +124,7 @@ class HallucinationAuditor:
                 "total_sentences": 0,
                 "cited_locations": cited_locations,
                 "citation_validation": citation_validation,
+                "citation_coverage": citation_coverage,
                 "sentence_details": []
             }
 
@@ -159,5 +185,6 @@ class HallucinationAuditor:
             "total_sentences": len(sentences),
             "cited_locations": cited_locations,
             "citation_validation": citation_validation,
+            "citation_coverage": citation_coverage,
             "sentence_details": sentence_details
         }

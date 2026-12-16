@@ -21,3 +21,14 @@ def test_citation_validator_flags_missing_or_wrong_source_locations():
     assert result["status"] == "invalid"
     assert result["valid_count"] == 1
     assert result["invalid_citations"] == ["paper.pdf, Page 5"]
+
+
+def test_citation_coverage_detects_uncited_claim_sentences():
+    auditor = HallucinationAuditor()
+    result = auditor.citation_coverage(
+        "The paper uses reciprocal rank fusion. [Doc: paper.pdf, Page 4] "
+        "It reports a separate unrelated claim without a source."
+    )
+    assert result["claim_sentence_count"] == 2
+    assert result["cited_claim_sentence_count"] == 1
+    assert result["coverage_percent"] == 50.0

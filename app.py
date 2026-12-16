@@ -839,6 +839,7 @@ with tab_chat:
                     """, unsafe_allow_html=True)
 
                     citation_check = audit_result["citation_validation"]
+                    citation_coverage = audit_result["citation_coverage"]
                     status_labels = {
                         "gemini": "Gemini generated answer",
                         "local_model": "Local model generated answer",
@@ -855,6 +856,8 @@ with tab_chat:
                         st.warning("This answer has no verifiable source citations.")
                     else:
                         st.caption(f"Source check: {citation_check['valid_count']}/{citation_check['citation_count']} citations match retrieved source locations. This checks citation provenance, not whether a claim is entailed by the source.")
+                    if not guardrail_triggered and citation_coverage["coverage_percent"] is not None:
+                        st.caption(f"Claim citation coverage estimate: {citation_coverage['coverage_percent']}% of detected answer sentences include an inline citation. This is a formatting check, not a factuality score.")
                     with st.expander("Answer performance breakdown"):
                         st.json({
                             "retrieval_seconds": round(retrieval_seconds, 3),
