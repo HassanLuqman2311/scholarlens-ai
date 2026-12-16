@@ -86,12 +86,14 @@ def recognize_pdf_page(pdf_path: str, page_number: int, pipeline=None) -> str:
         pixmap = page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
         image_bytes = pixmap.tobytes("png")
 
-    # PaddleX accepts an image path consistently across supported pipeline versions.
-    with tempfile.NamedTemporaryFile(suffix=".png") as image_file:
-        image_file.write(image_bytes)
-        image_file.flush()
+    # Close the image before PaddleX opens it. This also works on Windows,
+    # where another process cannot reopen an active NamedTemporaryFile.
+    with tempfile.TemporaryDirectory(prefix="scholarlens-ocr-") as temp_dir:
+        image_path = os.path.join(temp_dir, "page.png")
+        with open(image_path, "wb") as image_file:
+            image_file.write(image_bytes)
         output = pipeline.predict(
-            input=image_file.name,
+            input=image_path,
             use_doc_orientation_classify=False,
             use_doc_unwarping=False,
             use_textline_orientation=False,
