@@ -934,6 +934,15 @@ with tab_evaluation:
             </div>
             """, unsafe_allow_html=True)
 
+        with st.expander("Retrieval latency distribution"):
+            st.write({
+                "minimum_ms": m.get("hybrid_min_latency_ms", "not measured"),
+                "median_p50_ms": m.get("hybrid_p50_latency_ms", "not measured"),
+                "p95_ms": m.get("hybrid_p95_latency_ms", "not measured"),
+                "mean_ms": m.get("hybrid_mean_latency_ms", 0.0),
+                "sample_size": bm_data.get("total_queries", "unknown"),
+            })
+
     st.markdown("<br/>", unsafe_allow_html=True)
 
     # Action Button to Re-Run Benchmark Live

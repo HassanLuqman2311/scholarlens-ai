@@ -80,10 +80,10 @@ def run_benchmark(sample_file_path: str = "./data/samples/sample_paper.pdf"):
 
     # 1. Ingestion Phase
     print(f"\n[1/4] Ingesting Corpus: {sample_file_path}...")
-    t0 = time.time()
+    t0 = time.perf_counter()
     processor = MultiDocumentProcessor(chunk_size=700, chunk_overlap=150)
     chunks, registry = processor.process_multiple_files([sample_file_path])
-    ingest_time = round(time.time() - t0, 3)
+    ingest_time = round(time.perf_counter() - t0, 3)
     print(f"      Ingested {len(chunks)} chunks across {len(registry)} document(s) in {ingest_time}s.")
 
     # 2. Indexing Phase
@@ -116,15 +116,15 @@ def run_benchmark(sample_file_path: str = "./data/samples/sample_paper.pdf"):
         is_rel = b["is_relevant"]
 
         # Measure each retriever's own top result, then the fused result.
-        t_start = time.time()
+        t_start = time.perf_counter()
         dense_results = engine.dense_search(q, top_k=1)
-        dense_ms = round((time.time() - t_start) * 1000, 2)
-        t_start = time.time()
+        dense_ms = round((time.perf_counter() - t_start) * 1000, 2)
+        t_start = time.perf_counter()
         sparse_results = engine.sparse_search(q, top_k=1)
-        sparse_ms = round((time.time() - t_start) * 1000, 2)
-        t_start = time.time()
+        sparse_ms = round((time.perf_counter() - t_start) * 1000, 2)
+        t_start = time.perf_counter()
         retrieved = engine.hybrid_search(q, top_k=3)
-        hybrid_ms = round((time.time() - t_start) * 1000, 2)
+        hybrid_ms = round((time.perf_counter() - t_start) * 1000, 2)
         dense_latencies.append(dense_ms)
         bm25_latencies.append(sparse_ms)
         hybrid_latencies.append(hybrid_ms)
@@ -230,6 +230,9 @@ def run_benchmark(sample_file_path: str = "./data/samples/sample_paper.pdf"):
             "dense_mean_latency_ms": round(float(np.mean(dense_latencies)), 2),
             "sparse_mean_latency_ms": round(float(np.mean(bm25_latencies)), 2),
             "hybrid_mean_latency_ms": avg_latency,
+            "hybrid_min_latency_ms": round(float(np.min(hybrid_latencies)), 2),
+            "hybrid_p50_latency_ms": round(float(np.percentile(hybrid_latencies, 50)), 2),
+            "hybrid_p95_latency_ms": round(float(np.percentile(hybrid_latencies, 95)), 2),
             "mean_latency_ms": avg_latency,
             "guardrail_confusion": {"true_positive": true_positive, "false_positive": false_positive, "true_negative": true_negative, "false_negative": false_negative}
         },
