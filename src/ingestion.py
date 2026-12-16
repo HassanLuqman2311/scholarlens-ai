@@ -103,7 +103,11 @@ class MultiDocumentProcessor:
 
     def extract_from_pdf(self, file_path: str, doc_label: Optional[str] = None) -> List[Dict[str, Any]]:
         label = doc_label or os.path.basename(file_path)
-        self.last_ocr_info = {"enabled": False, "pages_attempted": 0, "pages_recognized": 0, "skipped_pages": 0, "errors": []}
+        self.last_ocr_info = {
+            "enabled": False, "candidate_pages": 0, "pages_attempted": 0,
+            "pages_recognized": 0, "skipped_pages": 0,
+            "pages_skipped_by_limit": 0, "errors": []
+        }
         page_texts: List[str] = []
 
         # Keep native PDF text extraction as the fast, high-fidelity default.
@@ -119,23 +123,30 @@ class MultiDocumentProcessor:
         # Run OCR only on image-based or nearly empty pages. A normal text page
         # never initializes PaddleOCR, downloads models, or pays OCR latency.
         candidate_pages = [idx for idx, text in enumerate(page_texts) if len(text) < 30]
+        self.last_ocr_info["candidate_pages"] = len(candidate_pages)
         self.last_ocr_info["skipped_pages"] = len(page_texts) - len(candidate_pages)
-        if candidate_pages:
+        try:
+            max_ocr_pages = max(0, int(os.getenv("SCHOLARLENS_MAX_OCR_PAGES_PER_PDF", "12")))
+        except (TypeError, ValueError):
+            max_ocr_pages = 12
+        selected_pages = candidate_pages[:max_ocr_pages]
+        self.last_ocr_info["pages_skipped_by_limit"] = len(candidate_pages) - len(selected_pages)
+
+        if selected_pages:
             try:
                 if self.ocr_reader is not None:
                     read_page = self.ocr_reader
                 else:
                     from src.paddle_ocr import recognize_pdf_page
                     read_page = lambda path, page_idx: recognize_pdf_page(path, page_idx)
-                for idx in candidate_pages:
+                for idx in selected_pages:
                     self.last_ocr_info["pages_attempted"] += 1
                     try:
                         ocr_text = self.clean_text(read_page(file_path, idx))
                         self.last_ocr_info["enabled"] = True
                         if ocr_text:
                             native_text = page_texts[idx]
-                            # Preserve any short native header/footer and avoid
-                            # duplicating it when OCR sees the same words.
+                            # Preserve short native headers/footers without duplication.
                             if native_text and native_text.casefold() not in ocr_text.casefold():
                                 page_texts[idx] = self.clean_text(native_text + "\n" + ocr_text)
                             else:
