@@ -1,0 +1,10 @@
+{"query":"How does hybrid retrieval combine dense and lexical search?","positive":"Dense embedding retrieval and BM25 keyword retrieval produce ranked lists that are fused with reciprocal rank fusion."}
+{"query":"Where do citations point for extracted PDF text?","positive":"Each chunk retains its originating document name and physical PDF page number."}
+{"query":"What happens when evidence does not meet the relevance gate?","positive":"The pipeline refuses the request and reports that retrieved evidence did not pass its heuristic relevance thresholds."}
+{"query":"Does a similarity score prove that an answer is true?","positive":"No. Similarity diagnostics estimate textual support and do not establish entailment or factual correctness."}
+{"query":"Which files should I include in my own dataset?","positive":"Use representative, human-reviewed questions paired with passages that directly answer each question."}
+{"query":"How does RRF combine retrieval results?","positive":"It sums reciprocal rank contributions across ranked result lists, using a constant to control rank influence."}
+{"query":"Does embedding fine-tuning train the generative answer model?","positive":"No. Contrastive fine-tuning updates the sentence embedding model used for retrieval, not the answer-generating language model."}
+{"query":"How are scanned PDF pages handled?","positive":"An optional PaddleOCR path extracts text from pages with little or no native PDF text, preserving page provenance."}
+{"query":"How does the assistant analyze figures locally?","positive":"The local vision path uses the configured Ollama vision model to describe figure content and indexes that description with source location."}
+{"query":"How should retrieval quality be reported?","positive":"Report held-out retrieval metrics on representative reviewed questions, disclose candidate-pool size, and state dataset limitations."}
