@@ -22,8 +22,9 @@ ScholarLens AI introduces a hardened, empirical pipeline:
 * **Stopword-Filtered Sparse Indexing + Dense Vectors:** BM25 operates strictly on substantive content tokens, paired with Dense Embeddings via Reciprocal Rank Fusion ($k=60$).
 * **Heuristic evidence gate:** Checks dense similarity, BM25, and content-token overlap. It can make false accepts and false rejections and does not guarantee factuality.
 * **Multi-Format Source References:** PDF chunks use physical page numbers; DOCX, TXT/MD, and CSV use block, section, and row-group coordinates.
-* **Diagnostic Benchmark:** Reports expected-keyword hit@1, hand-labeled guardrail classification metrics, and channel latency on a small sample. Chat similarity diagnostics are not entailment metrics.
-* **Neural Training Module:** Optional sentence-transformer contrastive fine-tuning on a small set of example query/passage pairs, reporting observed mean batch loss.
+* **Bounded answer reflection:** The generated answer receives one evidence review. Proposed revisions are accepted only when citations are present and match retrieved source locations. The reviewer may still miss factual errors; this is not a proof of correctness.
+* **RAGAS audit:** `evaluate_ragas.py` runs the actual RAGAS metrics on a manually reviewed JSONL set. It reports Faithfulness and Context Utilization without references; with references it reports Faithfulness, Context Precision, and Context Recall. Chat similarity scores are separate heuristics.
+* **Embedding training:** `train_model_advanced.py` fine-tunes the retrieval sentence encoder using reviewed query/passage pairs and a held-out diagnostic split. It does not train the answer generator.
 
 ```mermaid
 flowchart TD
@@ -40,14 +41,21 @@ flowchart TD
     D2 -.-> F2
     
     F1 & F2 --> G["Reciprocal Rank Fusion (RRF, k=60)"]
-    G --> H{"Self-Reflection Guardrail\n(Dense >= 0.35 OR BM25 >= 0.50 with overlap\nOR Dense >= 0.15 and overlap >= 0.40?)"}
+    G --> H{"Heuristic evidence gate"}
     
-    H -- "Below heuristic thresholds" --> I["Refusal with evidence-gate diagnostic"]
-    H -- "Grounded Context" --> J["Multi-Doc Prompt Assembly with [Doc, Page] Lineage"]
+    H -- "Reject" --> I["Evidence-gate refusal"]
+    H -- "Accept" --> J["Prompt with source locations"]
     
-    J --> K["Local Inference Engine or Gemini API"]
-    K --> L["Similarity Diagnostics\n(Not factuality verification)"]
-    L --> M["Streamlit Research Portal"]
+    J --> K["Local generator or Gemini"]
+    K --> L["One bounded evidence review"]
+    L --> V{"Revised citations map to retrieved sources?"}
+    V -- "Yes" --> W["Use reviewed revision"]
+    V -- "No / review unavailable" --> X["Keep original generated answer"]
+    W --> M["Streamlit Research Portal"]
+    X --> M
+    M -.-> N["Local heuristic chat indicators"]
+    O["Reviewed evaluation JSONL"] --> P["evaluate_ragas.py + Gemini judge"]
+    P --> Q["Faithfulness / Context Utilization or Context Precision / Recall"]
 ```
 
 ---
@@ -66,9 +74,9 @@ A candidate passage passes the gate when:
 $$\text{Accept} = (S_{dense} \ge 0.35) \lor (S_{bm25} \ge 0.50 \land Overlap > 0.0) \lor (S_{dense} \ge 0.15 \land Overlap \ge 0.40)$$
 Each retrieved passage is evaluated on its own. The combined dense-match and overlap path supports small corpora where raw BM25 can be negative. These thresholds are heuristics and do not establish that an answer is supported.
 
-### 2.3 Similarity Support Estimate
+### 2.3 Local Heuristic Similarity Support Estimate (not RAGAS Faithfulness)
 Given generated answer claims $\{c_1, \dots, c_n\}$ and retrieved context passages $\{p_1, \dots, p_m\}$:
-$$\text{Faithfulness} = \frac{1}{n} \sum_{i=1}^n \mathbb{I}\left(\max_j \cos(E(c_i), E(p_j)) \ge \tau\right)$$
+$\text{Similarity Support Estimate} = \frac{1}{n} \sum_{i=1}^n \mathbb{I}\left(\max_j \cos(E(c_i), E(p_j)) \ge \tau\right)$$
 where $\tau = 0.45$ for sentence embeddings and $0.18$ for TF-IDF fallback. This score measures similarity only; it is not entailment or zero-hallucination verification.
 
 ---
@@ -78,6 +86,6 @@ where $\tau = 0.45$ for sentence embeddings and $0.18$ for TF-IDF fallback. This
 * `app.py`: Streamlit 3-tab web dashboard with cached language model inference and HTML-escaped evidence cards.
 * `benchmark.py`: Small diagnostic benchmark measuring expected-keyword hit@1, retrieval latency, and guardrail classification metrics, saving results to `reports/benchmark_results.json`.
 * `generate_charts.py`: Generates 300-DPI figures from the current benchmark schema.
-* `train_model.py`: Fine-tunes sentence embeddings with AdamW and records observed mean batch loss.
-* `test_pipeline.py`: Automated assertion unit and integration tests.
+* `train_model.py`: Notebook-compatible illustrative fine-tuning script.\n* `train_model_advanced.py`: Reviewed JSONL embedding fine-tuning with a held-out retrieval diagnostic and training report.\n* `evaluate_ragas.py`: Optional genuine RAGAS dataset evaluation; requires the optional dependency file and a Gemini API key.
+* `CAPSTONE_METHODOLOGY.md`: Research questions, experimental protocol, reproducibility guidance, and limitations.\n* `test_pipeline.py`: Automated assertion unit and integration tests.
 * `setup_check.py`: Hardware, CUDA, and environment diagnostics.
