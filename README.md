@@ -1,5 +1,5 @@
 # 🔬 ScholarLens AI
-### Multi-document research assistant with hybrid retrieval and source locations
+### Multi-document hybrid RAG with evidence reflection, RAGAS evaluation, and embedding fine-tuning
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![License](https://img.shields.io/badge/License-Proprietary%20%2F%20All%20Rights%20Reserved-red.svg)](LICENSE)
@@ -22,7 +22,7 @@
 | Source references | PDF page, DOCX block, text section, or CSV row-group locations. |
 | Training | Optional reviewed-data contrastive embedding fine-tuning with a held-out retrieval diagnostic (`train_model_advanced.py`); this trains the retriever encoder, not the answer LLM. |
 | Visual ingestion | Local mode uses Ollama Qwen3-VL; Cloud mode uses Gemini. PDF figures/pages, DOCX images, and standalone images are described during ingestion and indexed with document text. Optional PaddleOCR extracts text from scanned/low-text PDF pages. |
-| Evaluation | Chat displays explicitly heuristic similarity indicators. `evaluate_ragas.py` runs actual RAGAS Faithfulness and Context Utilization; when reference answers are present it reports Faithfulness, Context Precision, and Context Recall, on a reviewed JSONL set using a Gemini evaluator. |
+| Evaluation | Chat displays explicitly heuristic similarity indicators. `evaluate_ragas.py` runs actual RAGAS Faithfulness and Context Utilization; when reference answers are present it reports Faithfulness, Context Precision, and Context Recall on a reviewed JSONL set using a Gemini evaluator. |
 | Privacy | Local mode keeps inference local after model files are available. Cloud mode sends prompts and retrieved excerpts to Gemini. |
 
 Broad overview questions (for example, “What is the main idea?”) use document-coverage context: all indexed chunks when the selected corpus has at most 30 chunks, otherwise up to 30 chunks distributed across documents and their span. The UI reports the coverage. Focused questions use hybrid retrieval for relevant passages. A generative model synthesizes an answer from supplied evidence; if model generation fails, the app explicitly labels its output as retrieved excerpts rather than a complete summary. This improves context coverage but cannot guarantee correctness or fit every detail of very large corpora into one answer.
