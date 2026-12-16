@@ -167,7 +167,7 @@ DRAFT:
         min_bm25_threshold: float = 0.50
     ) -> Tuple[bool, float, str]:
         """
-        Grounded Self-Reflective Guardrail:
+        Heuristic Evidence Gate:
         Evaluates absolute semantic similarity, BM25 content keyword score, and content-term overlap.
         
         Fixes the mathematical vulnerability where relative RRF score alone (>= 1/61)
