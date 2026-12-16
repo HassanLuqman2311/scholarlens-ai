@@ -21,7 +21,7 @@
 | Evidence gate | Similarity and content-token heuristics before generation; this is not a hallucination guarantee. |
 | Source references | PDF page, DOCX block, text section, or CSV row-group locations. |
 | Training | Optional sentence-transformer fine-tuning on a small example set. |
-| Visual ingestion | Local mode uses Ollama Qwen3-VL; Cloud mode uses Gemini. PDF figures/pages, DOCX images, and standalone images are described during ingestion and indexed with document text. |
+| Visual ingestion | Local mode uses Ollama Qwen3-VL; Cloud mode uses Gemini. PDF figures/pages, DOCX images, and standalone images are described during ingestion and indexed with document text. Optional PaddleOCR extracts text from scanned/low-text PDF pages. |
 | Evaluation | Small hand-labeled keyword-hit and guardrail diagnostic benchmark; separate heuristic similarity indicators in chat. |
 | Privacy | Local mode keeps inference local after model files are available. Cloud mode sends prompts and retrieved excerpts to Gemini. |
 
@@ -163,6 +163,20 @@ streamlit run app.py
 ```
 
 Ollama must remain running on the same computer as the app. In **Cloud API (Gemini)** mode, provide a Gemini API key instead. The app analyzes figure-bearing/scanned PDF pages, inline DOCX images, and standalone PNG/JPG/WEBP uploads at ingestion time. It indexes the descriptions beside extracted text, so the regular chat can answer questions about them. PDF visual analysis is limited to files up to 50 MB and 1,000 pages. Local processing keeps image bytes on the computer; the first Ollama model download requires internet and about 2 GB of disk space. Small labels may still be misread.
+
+### Optional OCR for scanned PDF pages
+
+PDF text extraction remains the default. PaddleOCR is initialized only for pages where native extraction returns fewer than 30 characters; it does not run on ordinary text-rich pages. OCR text is stored with its original PDF page number and enters the same search index as extracted text. If PaddleOCR is not installed, ingestion continues and reports that OCR was skipped.
+
+Install the optional CPU OCR profile from the project root:
+
+```bash
+pip install -r requirements-ocr.txt
+```
+
+GPU users should install a PaddlePaddle GPU wheel that matches their operating system, Python, CUDA, and cuDNN from the [official PaddlePaddle installation selector](https://www.paddlepaddle.org.cn/en/install/quick), then install `paddlex[ocr]`. Set `SCHOLARLENS_OCR_DEVICE=auto` (default), `cpu`, or `gpu:0` to select the runtime device. The first OCR run may download model weights and take longer than subsequent runs.
+
+PaddleOCR performs text recognition; it does not explain diagrams. The existing local/cloud vision path handles visual descriptions separately. OCR quality depends on scan resolution, language, layout, and handwriting, so review extracted text for important material.
 
 ### Latency, request limits, and citation checks
 
