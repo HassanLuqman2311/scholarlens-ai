@@ -2,7 +2,7 @@
 ### Multi-document research assistant with hybrid retrieval and source locations
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg?logo=python&logoColor=white)](https://www.python.org/)
-[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![License](https://img.shields.io/badge/License-Proprietary%20%2F%20All%20Rights%20Reserved-red.svg)](LICENSE)
 [![Streamlit](https://img.shields.io/badge/UI-Streamlit%201.67-FF4B4B.svg?logo=streamlit&logoColor=white)](https://streamlit.io/)
 [![Hardware](https://img.shields.io/badge/Inference-CUDA%20%7C%20Apple%20MPS%20%7C%20CPU-purple.svg)](https://pytorch.org/)
 
@@ -41,7 +41,7 @@ The prototype provides the following components:
    * Similarity-based chat diagnostics inspired by RAG evaluation ideas; they do not verify entailment, factual correctness, or citation validity.
    * Publication chart generator (`generate_charts.py`) that reads real benchmark data and exports 300-DPI thesis figures.
 5. **Neural Network Domain Adaptation (`train_model.py`):** Optional contrastive fine-tuning using AdamW and measured mean batch loss. Results from the small training set are not a general quality estimate.
-6. **Multimodal ingestion:** When a Gemini API key is supplied, figure-bearing PDF pages, embedded DOCX images, and uploaded PNG/JPG/WEBP images are analyzed during upload. Their descriptions are indexed with source locations so users can ask about them in the regular chat. This is optional and cloud-based; it is not provided by the local text model or the training notebook.
+6. **Multimodal ingestion:** Local mode uses Ollama Qwen3-VL; Cloud mode uses Gemini to analyze figure-bearing PDF pages, embedded DOCX images, and uploaded PNG/JPG/WEBP images during upload. Their descriptions are indexed with source locations for regular chat.
 
 ---
 
@@ -164,7 +164,7 @@ Ollama must remain running on the same computer as the app. In **Cloud API (Gemi
 
 ---
 
-## 5. Examiner Viva Defense Cheat Sheet
+## License and copyright\n\nThis repository's original project code and materials are proprietary and all rights are reserved. No permission is granted for general reuse, modification, redistribution, or commercial use without prior written permission from the applicable rights holder, except as allowed by applicable law. See [LICENSE](LICENSE) and [COPYRIGHT.md](COPYRIGHT.md). Third-party dependencies, models, and other included materials remain under their own licenses and terms.\n\nThis repository is public. GitHub's Terms of Service allow viewing and forking through GitHub; that is a limited platform permission, not a general reuse license. Making the repository private is necessary to restrict future public access, but cannot remove existing forks or copies.\n\n## 5. Examiner Viva Defense Cheat Sheet
 
 ### Q1: "Why use RRF for hybrid retrieval?"
 > **Answer:** "RRF combines the rank order from dense and BM25 retrieval without normalizing their different score scales. The chosen $k=60$ controls how strongly high ranks dominate. Retrieval quality still needs to be measured on the target corpus; RRF rank itself is not an evidence or factuality score."
