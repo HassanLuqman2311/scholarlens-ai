@@ -859,6 +859,7 @@ with tab_chat:
                     ragas_metrics["citation_validation"] = audit_result["citation_validation"]
                     ragas_metrics["generation_status"] = pipeline.last_generation_status
                     ragas_metrics["generation_error"] = pipeline.last_generation_error
+                    ragas_metrics["reflection_status"] = pipeline.last_reflection_status
                     latency = round(time.perf_counter() - t0, 3)
                     support_score = ragas_metrics["faithfulness"]
                     support_label = f"{support_score:.1f}%" if isinstance(support_score, (int, float)) else "N/A"
@@ -881,6 +882,11 @@ with tab_chat:
                         <span class="badge-pill badge-lat">⚡ Latency: {latency}s</span>
                     </div>
                     """, unsafe_allow_html=True)
+                    if pipeline.last_reflection_status not in {"disabled", "unavailable"}:
+                        st.caption(
+                            "Answer review: " + pipeline.last_reflection_status
+                            + " (one bounded evidence-check and revision pass; reviewer output can still be wrong)."
+                        )
 
                     citation_check = audit_result["citation_validation"]
                     citation_coverage = audit_result["citation_coverage"]
