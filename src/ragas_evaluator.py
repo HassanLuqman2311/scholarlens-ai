@@ -11,10 +11,11 @@ except ImportError:
     HAS_SENTENCE_TRANSFORMERS = False
 
 
-class AcademicRagasEvaluator:
+class HeuristicRAGEvaluator:
     """
-    Deterministic similarity diagnostics inspired by RAG evaluation ideas.
-    These indicators do not establish entailment, truth, or citation correctness:
+    Local heuristic diagnostics for conversational feedback.
+    This is not the RAGAS framework and these scores do not establish entailment,
+    truth, or citation correctness:
     1. Similarity support: Fraction of answer sentences above a context-similarity threshold.
     2. Query similarity: Similarity between the query and response.
     3. Context ranking: Rank-weighted query-to-context similarity.
@@ -214,3 +215,7 @@ class AcademicRagasEvaluator:
             "context_recall": recall,
             "composite_score": composite_index
         }
+
+
+# Backward compatibility for older integrations. New code should use HeuristicRAGEvaluator.
+AcademicRagasEvaluator = HeuristicRAGEvaluator
