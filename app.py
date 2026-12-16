@@ -21,7 +21,7 @@ from src.ingestion import MultiDocumentProcessor
 from src.hybrid_store import HybridSearchEngine
 from src.rag_pipeline import ScholarLensPipeline
 from src.evaluation import HallucinationAuditor
-from src.ragas_evaluator import AcademicRagasEvaluator
+from src.ragas_evaluator import HeuristicRAGEvaluator
 from src.session_storage import touch_session_store
 from src.visual_analysis import (
     DEFAULT_VISION_MODEL,
@@ -414,7 +414,7 @@ with st.sidebar:
                 st.session_state["engine"] = engine
                 st.session_state["pipeline"] = rag_pipeline
                 st.session_state["auditor"] = HallucinationAuditor()
-                st.session_state["ragas"] = AcademicRagasEvaluator()
+                st.session_state["ragas"] = HeuristicRAGEvaluator()
                 st.session_state["doc_loaded"] = True
                 st.session_state["doc_registry"] = doc_registry
                 st.session_state["corpus_chunks"] = corpus_chunks
