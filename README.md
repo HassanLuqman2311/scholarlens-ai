@@ -20,9 +20,9 @@
 | Retrieval | Dense embeddings and stopword-filtered BM25 fused with RRF ($k=60$). |
 | Evidence gate | Similarity and content-token heuristics before generation; this is not a hallucination guarantee. |
 | Source references | PDF page, DOCX block, text section, or CSV row-group locations. |
-| Training | Optional sentence-transformer fine-tuning on a small example set. |
+| Training | Optional reviewed-data contrastive embedding fine-tuning with a held-out retrieval diagnostic (`train_model_advanced.py`); this trains the retriever encoder, not the answer LLM. |
 | Visual ingestion | Local mode uses Ollama Qwen3-VL; Cloud mode uses Gemini. PDF figures/pages, DOCX images, and standalone images are described during ingestion and indexed with document text. Optional PaddleOCR extracts text from scanned/low-text PDF pages. |
-| Evaluation | Small hand-labeled keyword-hit and guardrail diagnostic benchmark; separate heuristic similarity indicators in chat. |
+| Evaluation | Chat displays explicitly heuristic similarity indicators. `evaluate_ragas.py` runs actual RAGAS Faithfulness and Context Precision, plus Context Recall when reference answers are present, on a reviewed JSONL set using a Gemini evaluator. |
 | Privacy | Local mode keeps inference local after model files are available. Cloud mode sends prompts and retrieved excerpts to Gemini. |
 
 Broad overview questions (for example, “What is the main idea?”) use document-coverage context: all indexed chunks when the selected corpus has at most 30 chunks, otherwise up to 30 chunks distributed across documents and their span. The UI reports the coverage. Focused questions use hybrid retrieval for relevant passages. A generative model synthesizes an answer from supplied evidence; if model generation fails, the app explicitly labels its output as retrieved excerpts rather than a complete summary. This improves context coverage but cannot guarantee correctness or fit every detail of very large corpora into one answer.
@@ -38,12 +38,10 @@ The prototype provides the following components:
 1. **Multi-format ingestion:** Reads `.pdf`, `.docx`, `.txt`, `.md`, and `.csv` with source coordinates appropriate to each format.
 2. **Hybrid retrieval:** Combines `all-MiniLM-L6-v2` embeddings and content-token BM25 rankings with Reciprocal Rank Fusion ($k=60$).
 3. **Heuristic evidence gate:** Applies dense similarity, BM25, and token-overlap checks before generation. It can produce false accepts and false rejections; it is not a factuality guarantee.
-4. **Empirical Benchmark & Evaluation Suite:**
-   * A small benchmark suite (`benchmark.py`) reports expected-keyword hit rates at rank 1, guardrail classification metrics, and retrieval latency for its hand-labeled sample.
-   * Similarity-based chat diagnostics inspired by RAG evaluation ideas; they do not verify entailment, factual correctness, or citation validity.
-   * Publication chart generator (`generate_charts.py`) that reads real benchmark data and exports 300-DPI thesis figures.
-5. **Neural Network Domain Adaptation (`train_model.py`):** Optional contrastive fine-tuning using AdamW and measured mean batch loss. Results from the small training set are not a general quality estimate.
-6. **Multimodal ingestion:** Local mode uses Ollama Qwen3-VL; Cloud mode uses Gemini to analyze figure-bearing PDF pages, embedded DOCX images, and uploaded PNG/JPG/WEBP images during upload. Their descriptions are indexed with source locations for regular chat.
+4. **Evidence reflection:** After model generation, an optional bounded reviewer pass checks factual claims, citations, question relevance, and uncertainty against the retrieved evidence. It may revise once; the model-as-judge step can still make mistakes and can be disabled with `SCHOLARLENS_SELF_REFLECTION=false`.
+5. **Actual RAGAS auditing:** `evaluate_ragas.py` uses RAGAS Faithfulness and Context Precision, plus Context Recall when a reference answer is supplied. It uses a Gemini evaluator and sends evaluation rows to that API. Chat's low-latency similarity indicators are explicitly separate heuristic estimates.
+6. **Training and capstone reporting:** `train_model_advanced.py` fine-tunes retrieval embeddings from a human-reviewed JSONL dataset, holds out validation pairs, records before/after retrieval diagnostics, and saves a report. It does not train the generation model. See `CAPSTONE_METHODOLOGY.md` for research questions, metrics, protocol, and limitations.
+7. **Multimodal ingestion:** Local mode uses Ollama Qwen3-VL; Cloud mode uses Gemini to analyze figure-bearing PDF pages, embedded DOCX images, and uploaded PNG/JPG/WEBP images during upload. Their descriptions are indexed with source locations for regular chat.
 
 ---
 
@@ -102,6 +100,28 @@ python -m pytest -q
 ```
 *Runs the ingestion, retrieval, visual extraction, citation provenance, session-store lifecycle, and guardrail tests. CI runs this suite on pushes and pull requests.*
 
+### Optional: Run an Actual RAGAS Audit
+
+The chat dashboard's similarity indicators are not RAGAS. To run RAGAS metrics, install the optional dependencies, prepare a manually reviewed JSONL dataset using `data/ragas_eval_template.jsonl`, and set a Gemini API key:
+
+```bash
+pip install -r requirements-ragas.txt
+export GOOGLE_API_KEY="your-key"
+python evaluate_ragas.py --input data/my_ragas_eval.jsonl
+```
+
+On Windows PowerShell, set the key with `$env:GOOGLE_API_KEY="your-key"`. The evaluator sends questions, answers, references, and retrieved contexts in that dataset to Gemini and may incur API charges. Scores are estimates; report dataset size, judge model, and human review.
+
+### Optional: Fine-Tune Retrieval Embeddings
+
+Prepare at least 10 human-reviewed query/positive-passage pairs in JSONL (the included template is only a schema/sample, not a validated training set), then run:
+
+```bash
+python train_model_advanced.py --input data/my_training_pairs.jsonl --output models/scholarlens_embedder
+```
+
+The script uses a deterministic held-out split and reports retrieval rank diagnostics before and after fine-tuning. The small-pool metric is only a diagnostic. Build a larger representative dataset and compare several random seeds before making research-quality claims.
+
 ### 4. Run Empirical Benchmark & Generate Measured Figures
 ```bash
 python benchmark.py
@@ -127,7 +147,7 @@ scholarlens-ai/
 ├── test_pipeline.py            # Unit & integration test suite with strict assertions
 ├── benchmark.py                # Empirical ablation benchmark runner (writes benchmark_results.json)
 ├── generate_charts.py          # Thesis figure generator reading from real benchmark data
-├── train_model.py              # Neural network fine-tuning module with actual loss logging
+├── train_model.py              # Original notebook-compatible fine-tuning script\n├── train_model_advanced.py    # Reviewed-data training with held-out retrieval report\n├── evaluate_ragas.py          # Actual RAGAS evaluation CLI
 ├── ScholarLensAI_Training.ipynb # Notebook for optional text-embedding fine-tuning
 ├── run.sh                      # One-click interactive launcher for Linux/macOS
 ├── run.bat                     # One-click interactive launcher for Windows
@@ -146,7 +166,7 @@ scholarlens-ai/
     ├── hybrid_store.py         # Dense vector + BM25 search with per-channel ranking
     ├── rag_pipeline.py         # Grounded guardrail & local LLM synthesis
     ├── evaluation.py           # Sentence/context similarity support estimator
-    ├── ragas_evaluator.py      # Heuristic retrieval and response diagnostics
+    ├── ragas_evaluator.py      # Heuristic chat diagnostics; distinct from RAGAS
     └── visual_analysis.py      # PDF page rendering and Gemini vision analysis
 ```
 
