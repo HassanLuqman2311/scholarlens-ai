@@ -25,6 +25,8 @@
 | Evaluation | Small hand-labeled keyword-hit and guardrail diagnostic benchmark; separate heuristic similarity indicators in chat. |
 | Privacy | Local mode keeps inference local after model files are available. Cloud mode sends prompts and retrieved excerpts to Gemini. |
 
+Broad overview questions (for example, “What is the main idea?”) use document-coverage context: all indexed chunks when the selected corpus has at most 30 chunks, otherwise up to 30 chunks distributed across documents and their span. The UI reports the coverage. Focused questions use hybrid retrieval for relevant passages. A generative model synthesizes an answer from supplied evidence; if model generation fails, the app explicitly labels its output as retrieved excerpts rather than a complete summary. This improves context coverage but cannot guarantee correctness or fit every detail of very large corpora into one answer.
+
 ---
 
 ## 1. Executive Summary & Core Contributions

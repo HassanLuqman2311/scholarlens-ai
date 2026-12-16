@@ -198,6 +198,64 @@ class HybridSearchEngine:
 
         return results
 
+    def document_coverage_search(
+        self,
+        doc_filter: Optional[str] = None,
+        max_chunks: int = 30,
+    ) -> tuple[List[Dict[str, Any]], Dict[str, Any]]:
+        """Return full document context when small, otherwise evenly sampled coverage.
+
+        This is intended for broad overview questions. Targeted questions should
+        continue to use hybrid_search so their context stays focused.
+        """
+        if max_chunks <= 0:
+            raise ValueError("max_chunks must be positive")
+        grouped: Dict[str, List[Dict[str, Any]]] = {}
+        for chunk in self.indexed_chunks:
+            if doc_filter is None or chunk.get("doc_name") == doc_filter:
+                grouped.setdefault(str(chunk.get("doc_name", "")), []).append(chunk)
+        for chunks in grouped.values():
+            chunks.sort(key=lambda item: (item.get("global_id", 0), item.get("page", 0)))
+
+        total = sum(len(chunks) for chunks in grouped.values())
+        coverage_base = {
+            "total_chunks": total,
+            "documents_total": len(grouped),
+        }
+        if total <= max_chunks:
+            selected = [chunk.copy() for chunks in grouped.values() for chunk in chunks]
+            selected.sort(key=lambda item: (item.get("global_id", 0), item.get("doc_name", "")))
+            return selected, {
+                **coverage_base,
+                "selected_chunks": total,
+                "documents_covered": len(grouped),
+                "full_coverage": True,
+            }
+
+        names = sorted(grouped)
+        quotas = {name: 1 for name in names[:max_chunks]}
+        while sum(quotas.values()) < max_chunks:
+            eligible = [name for name in names if quotas.get(name, 0) < len(grouped[name])]
+            if not eligible:
+                break
+            name = max(eligible, key=lambda key: len(grouped[key]) / (quotas.get(key, 0) + 1))
+            quotas[name] = quotas.get(name, 0) + 1
+
+        selected = []
+        for name, chunks in grouped.items():
+            quota = quotas.get(name, 0)
+            if not quota:
+                continue
+            indices = [min(len(chunks) - 1, int((i + 0.5) * len(chunks) / quota)) for i in range(quota)]
+            selected.extend(chunks[index].copy() for index in indices)
+        selected.sort(key=lambda item: (item.get("global_id", 0), item.get("doc_name", "")))
+        return selected, {
+            **coverage_base,
+            "selected_chunks": len(selected),
+            "documents_covered": len({item.get("doc_name") for item in selected}),
+            "full_coverage": False,
+        }
+
     def dense_search(
         self,
         query: str,

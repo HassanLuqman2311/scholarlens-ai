@@ -782,7 +782,14 @@ with tab_chat:
 
                     t0 = time.perf_counter()
                     is_comp = any(k in active_query.lower() for k in ["compare", "difference", "versus", "vs"])
+                    query_lower = active_query.lower()
+                    is_document_overview = any(marker in query_lower for marker in [
+                        "main idea", "main point", "overview", "summarize", "summary",
+                        "what is this about", "what is it about", "about this document",
+                        "whole document", "entire document", "a to z",
+                    ]) and not is_comp
                     retrieval_started = time.perf_counter()
+                    coverage_info = None
                     if is_comp and active_doc_filter is None:
                         per_doc_hits = [
                             engine.hybrid_search(active_query, top_k=2, doc_filter=doc_name)
@@ -796,15 +803,31 @@ with tab_chat:
                         if len(best_per_doc) < 2:
                             is_comp = False
                             st.info("A comparison needs at least two documents with matching evidence.")
+                    elif is_document_overview:
+                        chunks, coverage_info = engine.document_coverage_search(
+                            doc_filter=active_doc_filter, max_chunks=30
+                        )
+                        if coverage_info["full_coverage"]:
+                            st.caption(
+                                f"Overview context includes all {coverage_info['selected_chunks']} indexed chunks "
+                                f"across {coverage_info['documents_covered']} document(s)."
+                            )
+                        else:
+                            st.caption(
+                                f"Large corpus: overview uses {coverage_info['selected_chunks']} distributed chunks "
+                                f"out of {coverage_info['total_chunks']} across {coverage_info['documents_covered']}/"
+                                f"{coverage_info['documents_total']} documents; ask focused follow-up questions for exact details."
+                            )
                     else:
-                        chunks = engine.hybrid_search(active_query, top_k=4, doc_filter=active_doc_filter)
+                        chunks = engine.hybrid_search(active_query, top_k=6, doc_filter=active_doc_filter)
                         if is_comp and active_doc_filter is not None:
                             is_comp = False
                             st.info("The search is scoped to one document, so this answer will use that document only.")
                     retrieval_seconds = time.perf_counter() - retrieval_started
                     generation_started = time.perf_counter()
                     answer, used_sources, guardrail_triggered, confidence = pipeline.generate_grounded_answer(
-                        active_query, chunks, is_comparative=is_comp
+                        active_query, chunks, is_comparative=is_comp,
+                        is_document_overview=is_document_overview,
                     )
                     generation_seconds = time.perf_counter() - generation_started
                     evaluation_started = time.perf_counter()
@@ -865,6 +888,7 @@ with tab_chat:
                             "evaluation_seconds": round(evaluation_seconds, 3),
                             "end_to_end_seconds": latency,
                             "candidate_chunks": len(chunks),
+                            "document_overview_coverage": coverage_info,
                             "returned_sources": len(used_sources),
                         })
 
