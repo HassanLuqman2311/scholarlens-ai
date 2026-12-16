@@ -1,0 +1,66 @@
+from io import BytesIO
+
+import pytest
+from reportlab.pdfgen import canvas
+
+import src.visual_analysis as visual_analysis
+
+
+def test_vision_chunk_preserves_source_provenance():
+    chunk = visual_analysis._vision_chunk(
+        doc_name="paper.pdf",
+        location="Page 4",
+        description="A three-step workflow with arrows.",
+        chunk_id="paper_visual_p4",
+        page=4,
+        global_id=12,
+    )
+
+    assert chunk["doc_name"] == "paper.pdf"
+    assert chunk["source_location"] == "Page 4"
+    assert chunk["page"] == 4
+    assert chunk["content_type"] == "visual_description"
+    assert "three-step workflow" in chunk["text"]
+    assert chunk["char_length"] == len(chunk["text"])
+
+
+def test_pdf_vector_diagram_is_analyzed_without_external_model(monkeypatch):
+    pdf_buffer = BytesIO()
+    pdf = canvas.Canvas(pdf_buffer)
+    pdf.drawString(72, 720, "System diagram")
+    pdf.line(72, 700, 220, 700)
+    pdf.line(220, 700, 220, 650)
+    pdf.save()
+
+    def fake_describe(image_bytes, mime_type, prompt, api_key, model_name, backend):
+        assert image_bytes
+        assert mime_type == "image/png"
+        assert backend == "ollama"
+        return "A system diagram showing connected stages."
+
+    monkeypatch.setattr(visual_analysis, "_describe_for_backend", fake_describe)
+    chunks, candidate_pages, errors = visual_analysis.analyze_pdf_visuals(
+        pdf_buffer.getvalue(),
+        "diagram.pdf",
+        api_key="",
+        backend="ollama",
+    )
+
+    assert candidate_pages == 1
+    assert errors == []
+    assert len(chunks) == 1
+    assert chunks[0]["source_location"] == "Page 1"
+    assert chunks[0]["content_type"] == "visual_description"
+    assert "connected stages" in chunks[0]["text"]
+
+
+def test_pdf_visual_analysis_rejects_empty_input():
+    with pytest.raises(ValueError, match="empty"):
+        visual_analysis.analyze_pdf_visuals(b"", "empty.pdf", api_key="", backend="ollama")
+
+
+def test_pdf_visual_analysis_enforces_size_limit(monkeypatch):
+    monkeypatch.setattr(visual_analysis, "MAX_PDF_BYTES", 3)
+
+    with pytest.raises(ValueError, match="50 MB"):
+        visual_analysis.analyze_pdf_visuals(b"1234", "large.pdf", api_key="", backend="ollama")
