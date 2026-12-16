@@ -174,7 +174,7 @@ Install the optional CPU OCR profile from the project root:
 pip install -r requirements-ocr.txt
 ```
 
-GPU users should install a PaddlePaddle GPU wheel that matches their operating system, Python, CUDA, and cuDNN from the [official PaddlePaddle installation selector](https://www.paddlepaddle.org.cn/en/install/quick), then install `paddlex[ocr]`. Set `SCHOLARLENS_OCR_DEVICE=auto` (default), `cpu`, or `gpu:0` to select the runtime device. The first OCR run may download model weights and take longer than subsequent runs.
+GPU users should skip the CPU requirements file. Install a PaddlePaddle GPU wheel that matches their operating system, Python, CUDA, and cuDNN from the [official PaddlePaddle installation selector](https://www.paddlepaddle.org.cn/en/install/quick), then install `paddlex[ocr]`. Set `SCHOLARLENS_OCR_DEVICE=auto` (default), `cpu`, or `gpu:0` to select the runtime device. The first OCR run may download model weights and take longer than subsequent runs.
 
 PaddleOCR performs text recognition; it does not explain diagrams. The existing local/cloud vision path handles visual descriptions separately. OCR quality depends on scan resolution, language, layout, and handwriting, so review extracted text for important material.
 
