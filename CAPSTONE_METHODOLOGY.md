@@ -24,7 +24,7 @@ These are hypotheses to test, not results already established by the software.
 - **Retrieval:** dense embedding search and BM25 are fused with RRF. Compare each channel and the fused result on the same labeled queries.
 - **Evidence gate:** heuristic thresholds can reject or accept imperfect evidence. They are not a factuality guarantee.
 - **Reflection:** generated answers receive at most one reviewer pass against retrieved excerpts. The reviewer may revise once. It uses the same configured generator, adds latency and (for Gemini) API cost, and can itself miss errors or make incorrect revisions. Disable with \`SCHOLARLENS_SELF_REFLECTION=false\` for ablations.
-- **RAGAS:** \`evaluate_ragas.py\` runs actual RAGAS Faithfulness and Context Precision; Context Recall is included only where a reference answer is supplied. These are model-judged estimates, not ground truth. Chat's lightweight similarity indicators are separate heuristics.
+- **RAGAS:** \`evaluate_ragas.py\` runs actual RAGAS Faithfulness and Context Utilization when no reference answer is present; with a reference answer it reports Faithfulness, Context Precision, and Context Recall. These are model-judged estimates, not ground truth. Chat's lightweight similarity indicators are separate heuristics.
 - **Fine-tuning:** \`train_model_advanced.py\` trains only the sentence embedding retriever using reviewed query/positive-passage pairs. It does not fine-tune the answer-generating LLM. Report validation candidate-pool size and data split alongside scores.
 
 ## Recommended experimental protocol
