@@ -20,12 +20,12 @@ from src.hybrid_store import HybridSearchEngine
 from src.rag_pipeline import ScholarLensPipeline
 
 
-def run_pipeline_tests():
+def run_pipeline_tests(persist_dir="./data/test_chroma"):
     print("=" * 70)
     print("🔬 SCHOLARLENS AI - AUTOMATED VERIFICATION TEST SUITE")
     print("=" * 70)
 
-    sample_pdf = "./data/samples/sample_paper.pdf"
+    sample_pdf = os.path.join(os.path.dirname(__file__), "data", "samples", "sample_paper.pdf")
     assert os.path.exists(sample_pdf), f"FATAL: Benchmark file missing at {sample_pdf}"
 
     # TEST 1: Ingestion & Provenance Lineage
@@ -50,7 +50,7 @@ def run_pipeline_tests():
 
     # TEST 3: Hybrid Search Engine & RRF Rank Monotonicity
     print("\n[TEST 3/5] Hybrid Engine & RRF Rank Monotonicity...")
-    engine = HybridSearchEngine(persist_dir="./data/test_chroma")
+    engine = HybridSearchEngine(persist_dir=persist_dir)
     engine.index_corpus(chunks)
 
     rel_query = "What is the formula for Reciprocal Rank Fusion RRF?"
@@ -98,6 +98,6 @@ if __name__ == "__main__":
     run_pipeline_tests()
 
 
-def test_pipeline_suite():
-    """Expose the existing assertion suite to pytest discovery."""
-    assert run_pipeline_tests() is True
+def test_pipeline_suite(tmp_path):
+    """Run the integration suite against a disposable vector-store directory."""
+    assert run_pipeline_tests(persist_dir=str(tmp_path / "chroma")) is True
