@@ -64,3 +64,35 @@ def test_pdf_visual_analysis_enforces_size_limit(monkeypatch):
 
     with pytest.raises(ValueError, match="50 MB"):
         visual_analysis.analyze_pdf_visuals(b"1234", "large.pdf", api_key="", backend="ollama")
+
+
+def test_docx_image_does_not_claim_an_unknown_page(monkeypatch):
+    from docx import Document
+    from PIL import Image
+
+    image_buffer = BytesIO()
+    Image.new("RGB", (8, 8), color="white").save(image_buffer, format="PNG")
+    image_buffer.seek(0)
+
+    document = Document()
+    document.add_picture(image_buffer)
+    docx_buffer = BytesIO()
+    document.save(docx_buffer)
+
+    monkeypatch.setattr(
+        visual_analysis,
+        "_describe_for_backend",
+        lambda *args, **kwargs: "A simple embedded diagram.",
+    )
+    chunks, images_seen, errors = visual_analysis.analyze_docx_images(
+        docx_buffer.getvalue(),
+        "notes.docx",
+        api_key="",
+        backend="ollama",
+    )
+
+    assert images_seen == 1
+    assert errors == []
+    assert len(chunks) == 1
+    assert chunks[0]["source_location"] == "Embedded image 1"
+    assert chunks[0]["page"] == 0
