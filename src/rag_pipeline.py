@@ -159,11 +159,13 @@ DRAFT:
                 if not citation_blocks:
                     self.last_reflection_status = "rejected_missing_citations"
                     return answer
-                cited_sources = [
-                    source.strip()
-                    for block in citation_blocks
-                    for source in block.split(";")
-                ]
+                cited_sources = []
+                for block in citation_blocks:
+                    for source in block.split(";"):
+                        source = source.strip()
+                        if source.startswith("Doc:"):
+                            source = source[len("Doc:"):].strip()
+                        cited_sources.append(source)
                 if any(source not in allowed_citations for source in cited_sources):
                     self.last_reflection_status = "rejected_unknown_citation"
                     return answer
