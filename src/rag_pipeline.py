@@ -151,6 +151,22 @@ DRAFT:
             match = re.match(r"(?is)^REVISE\s*[:\n-]*\s*(.+)$", review)
             revised = match.group(1).strip() if match else ""
             if revised and len(revised) >= 20:
+                allowed_citations = {
+                    f"{chunk['doc_name']}, {chunk.get('source_location', f\"Page {chunk.get('page', '?')}\")}"
+                    for chunk in retrieved_chunks
+                }
+                citation_blocks = re.findall(r"\[Doc:\s*([^\]]+)\]", revised)
+                if not citation_blocks:
+                    self.last_reflection_status = "rejected_missing_citations"
+                    return answer
+                cited_sources = [
+                    source.strip()
+                    for block in citation_blocks
+                    for source in block.split(";")
+                ]
+                if any(source not in allowed_citations for source in cited_sources):
+                    self.last_reflection_status = "rejected_unknown_citation"
+                    return answer
                 self.last_reflection_status = "revised"
                 return revised
             self.last_reflection_status = "no_change"
