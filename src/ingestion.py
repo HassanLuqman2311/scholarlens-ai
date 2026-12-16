@@ -60,9 +60,12 @@ class MultiDocumentProcessor:
     Supports: .pdf, .docx, .txt, .md, and .csv with exact section / page / row metadata.
     """
 
-    def __init__(self, chunk_size: int = 700, chunk_overlap: int = 150):
+    def __init__(self, chunk_size: int = 700, chunk_overlap: int = 150, ocr_reader=None):
         self.chunk_size = chunk_size
         self.chunk_overlap = chunk_overlap
+        # Optional injection point for deterministic OCR tests; normal use loads Paddle lazily.
+        self.ocr_reader = ocr_reader
+        self.last_ocr_info: Dict[str, Any] = {"enabled": False, "pages_attempted": 0, "pages_recognized": 0, "skipped_pages": 0, "errors": []}
         if HAS_LANGCHAIN:
             self.splitter = RecursiveCharacterTextSplitter(
                 chunk_size=self.chunk_size,
@@ -100,39 +103,62 @@ class MultiDocumentProcessor:
 
     def extract_from_pdf(self, file_path: str, doc_label: Optional[str] = None) -> List[Dict[str, Any]]:
         label = doc_label or os.path.basename(file_path)
-        pages: List[Dict[str, Any]] = []
+        self.last_ocr_info = {"enabled": False, "pages_attempted": 0, "pages_recognized": 0, "skipped_pages": 0, "errors": []}
+        page_texts: List[str] = []
 
+        # Keep native PDF text extraction as the fast, high-fidelity default.
         try:
             if pdfplumber is None:
                 raise ImportError("pdfplumber is unavailable; using pypdf fallback")
             with pdfplumber.open(file_path) as pdf:
-                for idx, page in enumerate(pdf.pages):
-                    raw = page.extract_text() or ""
-                    clean = self.clean_text(raw)
-                    if clean:
-                        pages.append({
-                            "doc_name": label,
-                            "doc_label": label,
-                            "page": idx + 1,
-                            "source_location": f"Page {idx + 1}",
-                            "text": clean,
-                            "char_count": len(clean)
-                        })
+                page_texts = [self.clean_text(page.extract_text() or "") for page in pdf.pages]
         except Exception:
-            pages.clear()
             reader = PdfReader(file_path)
-            for idx, page in enumerate(reader.pages):
-                raw = page.extract_text() or ""
-                clean = self.clean_text(raw)
-                if clean:
-                    pages.append({
-                        "doc_name": label,
-                        "doc_label": label,
-                        "page": idx + 1,
-                        "source_location": f"Page {idx + 1}",
-                        "text": clean,
-                        "char_count": len(clean)
-                    })
+            page_texts = [self.clean_text(page.extract_text() or "") for page in reader.pages]
+
+        # Run OCR only on image-based or nearly empty pages. A normal text page
+        # never initializes PaddleOCR, downloads models, or pays OCR latency.
+        candidate_pages = [idx for idx, text in enumerate(page_texts) if len(text) < 30]
+        self.last_ocr_info["skipped_pages"] = len(page_texts) - len(candidate_pages)
+        if candidate_pages:
+            try:
+                if self.ocr_reader is not None:
+                    read_page = self.ocr_reader
+                else:
+                    from src.paddle_ocr import recognize_pdf_page
+                    read_page = lambda path, page_idx: recognize_pdf_page(path, page_idx)
+                self.last_ocr_info["enabled"] = True
+                for idx in candidate_pages:
+                    self.last_ocr_info["pages_attempted"] += 1
+                    try:
+                        ocr_text = self.clean_text(read_page(file_path, idx))
+                        if ocr_text:
+                            native_text = page_texts[idx]
+                            # Preserve any short native header/footer and avoid
+                            # duplicating it when OCR sees the same words.
+                            if native_text and native_text.casefold() not in ocr_text.casefold():
+                                page_texts[idx] = self.clean_text(native_text + "\\n" + ocr_text)
+                            else:
+                                page_texts[idx] = ocr_text
+                            self.last_ocr_info["pages_recognized"] += 1
+                    except Exception as exc:
+                        self.last_ocr_info["errors"].append(f"Page {idx + 1}: {type(exc).__name__}: {exc}")
+            except ImportError as exc:
+                self.last_ocr_info["errors"].append(str(exc))
+            except Exception as exc:
+                self.last_ocr_info["errors"].append(f"OCR setup failed: {type(exc).__name__}: {exc}")
+
+        pages: List[Dict[str, Any]] = []
+        for idx, clean in enumerate(page_texts):
+            if clean:
+                pages.append({
+                    "doc_name": label,
+                    "doc_label": label,
+                    "page": idx + 1,
+                    "source_location": f"Page {idx + 1}",
+                    "text": clean,
+                    "char_count": len(clean)
+                })
         return pages
 
     def extract_from_docx(self, file_path: str, doc_label: Optional[str] = None) -> List[Dict[str, Any]]:
@@ -274,6 +300,8 @@ class MultiDocumentProcessor:
                 "source_unit": {".pdf": "pages", ".docx": "blocks", ".txt": "sections", ".md": "sections", ".csv": "row groups"}.get(os.path.splitext(label)[1].lower(), "source units"),
                 "file_path": p
             }
+            if os.path.splitext(label)[1].lower() == ".pdf":
+                doc_registry[fname]["ocr"] = dict(self.last_ocr_info)
             all_pages.extend(doc_pages)
 
         corpus_chunks: List[Dict[str, Any]] = []
