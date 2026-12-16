@@ -137,7 +137,10 @@ class MultiDocumentProcessor:
                 if self.ocr_reader is not None:
                     read_page = self.ocr_reader
                 else:
-                    from src.paddle_ocr import recognize_pdf_page
+                    from src.paddle_ocr import get_ocr_pipeline, recognize_pdf_page
+                    # Fail once before iterating pages when the optional runtime is absent,
+                    # and initialize/cache model weights only once per process.
+                    get_ocr_pipeline()
                     read_page = lambda path, page_idx: recognize_pdf_page(path, page_idx)
                 for idx in selected_pages:
                     self.last_ocr_info["pages_attempted"] += 1
