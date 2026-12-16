@@ -150,6 +150,8 @@ scholarlens-ai/
 ├── train_model.py              # Original notebook-compatible fine-tuning script
 ├── train_model_advanced.py    # Reviewed-data training with held-out retrieval report
 ├── evaluate_ragas.py          # Actual RAGAS evaluation CLI
+├── requirements-ragas.txt     # Optional RAGAS dependencies
+├── CAPSTONE_METHODOLOGY.md    # Research protocol and limitations
 ├── ScholarLensAI_Training.ipynb # Notebook for optional text-embedding fine-tuning
 ├── run.sh                      # One-click interactive launcher for Linux/macOS
 ├── run.bat                     # One-click interactive launcher for Windows
@@ -159,6 +161,8 @@ scholarlens-ai/
 │   ├── benchmark_results.json  # Real measured benchmark logs
 │   └── figures/                # 300-DPI publication figures
 ├── data/
+│   ├── ragas_eval_template.jsonl # Evaluation data schema/sample
+│   ├── training_pairs_template.jsonl # Embedding training schema/sample
 │   ├── chroma_db/              # Local vector database storage
 │   └── samples/
 │       └── sample_paper.pdf    # Bundled 3-page academic paper for instant testing
