@@ -867,7 +867,7 @@ with tab_chat:
                     if guardrail_triggered:
                         st.markdown(f"""
                         <div class="guardrail-alert">
-                            <strong>🛡️ Self-Reflective Guardrail Engaged:</strong><br/>
+                            <strong>🛡️ Evidence Gate Engaged:</strong><br/>
                             {html.escape(answer)}
                         </div>
                         """, unsafe_allow_html=True)
