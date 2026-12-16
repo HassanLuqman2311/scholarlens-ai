@@ -147,7 +147,9 @@ scholarlens-ai/
 ├── test_pipeline.py            # Unit & integration test suite with strict assertions
 ├── benchmark.py                # Empirical ablation benchmark runner (writes benchmark_results.json)
 ├── generate_charts.py          # Thesis figure generator reading from real benchmark data
-├── train_model.py              # Original notebook-compatible fine-tuning script\n├── train_model_advanced.py    # Reviewed-data training with held-out retrieval report\n├── evaluate_ragas.py          # Actual RAGAS evaluation CLI
+├── train_model.py              # Original notebook-compatible fine-tuning script
+├── train_model_advanced.py    # Reviewed-data training with held-out retrieval report
+├── evaluate_ragas.py          # Actual RAGAS evaluation CLI
 ├── ScholarLensAI_Training.ipynb # Notebook for optional text-embedding fine-tuning
 ├── run.sh                      # One-click interactive launcher for Linux/macOS
 ├── run.bat                     # One-click interactive launcher for Windows
