@@ -164,7 +164,13 @@ Ollama must remain running on the same computer as the app. In **Cloud API (Gemi
 
 ---
 
-## License and copyright\n\nThis repository's original project code and materials are proprietary and all rights are reserved. No permission is granted for general reuse, modification, redistribution, or commercial use without prior written permission from the applicable rights holder, except as allowed by applicable law. See [LICENSE](LICENSE) and [COPYRIGHT.md](COPYRIGHT.md). Third-party dependencies, models, and other included materials remain under their own licenses and terms.\n\nThis repository is public. GitHub's Terms of Service allow viewing and forking through GitHub; that is a limited platform permission, not a general reuse license. Making the repository private is necessary to restrict future public access, but cannot remove existing forks or copies.\n\n## 5. Examiner Viva Defense Cheat Sheet
+## License and copyright
+
+This repository's original project code and materials are proprietary and all rights are reserved. No permission is granted for general reuse, modification, redistribution, or commercial use without prior written permission from the applicable rights holder, except as allowed by applicable law. See [LICENSE](LICENSE) and [COPYRIGHT.md](COPYRIGHT.md). Third-party dependencies, models, and other included materials remain under their own licenses and terms.
+
+This repository is public. GitHub's Terms of Service allow viewing and forking through GitHub; that is a limited platform permission, not a general reuse license. Making the repository private is necessary to restrict future public access, but cannot remove existing forks or copies.
+
+## 5. Examiner Viva Defense Cheat Sheet
 
 ### Q1: "Why use RRF for hybrid retrieval?"
 > **Answer:** "RRF combines the rank order from dense and BM25 retrieval without normalizing their different score scales. The chosen $k=60$ controls how strongly high ranks dominate. Retrieval quality still needs to be measured on the target corpus; RRF rank itself is not an evidence or factuality score."
