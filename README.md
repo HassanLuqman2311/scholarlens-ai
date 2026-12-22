@@ -219,6 +219,65 @@ On Windows PowerShell, use `$env:SCHOLARLENS_GEMINI_TIMEOUT_SECONDS="360"` and c
 
 ---
 
+## AI Writing Check
+
+The **AI Writing Check** tab takes pasted text or a PDF, DOCX, TXT or MD file and shows:
+
+- The share of words rated likely AI, possibly AI, uncertain and likely human by a local classifier
+  ([desklib/ai-text-detector-v1.01](https://huggingface.co/desklib/ai-text-detector-v1.01),
+  about 1.7 GB, downloaded on first use). Texts under 80 words get no percentage.
+- Highlighted sentences and paragraphs from the classifier, plus underlined words and
+  phrases that match AI-style rules. The underlines do not feed the percentage.
+- A downloadable HTML report.
+
+The result is an estimate, not proof of authorship. It is English-only, can flag human
+writing (especially formal or non-native English) and can miss AI or lightly rewritten
+text. See the measured error rates below.
+
+To measure it on your own labelled samples:
+
+```bash
+python evaluate_ai_detector.py --input data/ai_detector_samples.jsonl
+```
+
+To measure it on public data, download the two files named at the top of
+`prepare_eval_data.py` into `data/external/`, then run:
+
+```bash
+python prepare_eval_data.py
+python evaluate_ai_detector.py --input data/external/eval_samples.jsonl --output data/external/results.jsonl
+```
+
+A sentence is rated possibly AI from a score of 0.90, and likely AI only when the model score is at least 0.999. That cut-off
+was chosen on half of 1,727 samples (at least 80 words each) with
+`python calibrate_ai_detector.py`, and measured on the other half. A document counts as
+flagged when half its words are rated likely AI:
+
+| Other half | Likely or possibly AI (0.90) | Likely AI only (0.999) |
+|---|---|---|
+| Non-native TOEFL essays (human, n=48) | 37.5% | 0.0% |
+| Beemo answers (human, n=82) | 30.5% | 2.4% |
+| US college essays and research abstracts (human, n=102) | about 3% | 0.0% |
+| All unedited AI text (n=270) | 77.0% | 34.4% |
+| TOEFL essays polished by GPT-4 (n=35) | 100% | 65.7% |
+
+The target of at most 5% wrong flags in every human group was missed on the choosing half
+(best: 5.9%). The strict cut-off misses most AI text, and small groups leave wide
+uncertainty. No test covers the newest AI models. Do not use the result to judge a person.
+
+`python finetune_ai_detector.py` retrains the top of the model on part of Beemo. With
+cut-offs set to about 5% wrong flags on validation answers, it raised the AI answers
+caught on unseen Beemo prompts from 21.5% to 45.5%, but lowered those caught on the
+never-trained TOEFL set from 44.3% to 33.3%. The app therefore still uses the original
+model. The weights are saved under `models/` and are not committed.
+
+To test it on writing you collect yourself, follow
+[data/collection/README.md](data/collection/README.md).
+
+Sources and licences of reused material: [src/ai_detector/NOTICE.md](src/ai_detector/NOTICE.md).
+
+---
+
 ## License and copyright
 
 This repository's original project code and materials are proprietary and all rights are reserved. No permission is granted for general reuse, modification, redistribution, or commercial use without prior written permission from the applicable rights holder, except as allowed by applicable law. See [LICENSE](LICENSE) and [COPYRIGHT.md](COPYRIGHT.md). Third-party dependencies, models, and other included materials remain under their own licenses and terms.

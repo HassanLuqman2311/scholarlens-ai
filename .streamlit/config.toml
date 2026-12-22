@@ -1,2 +1,14 @@
 [server]
 maxUploadSize = 50
+
+[theme]
+base = "light"
+primaryColor = "#1f4e79"
+backgroundColor = "#fbfbf9"
+secondaryBackgroundColor = "#f0f0eb"
+textColor = "#1c1f23"
+borderColor = "#d9d9d2"
+baseRadius = "6px"
+showWidgetBorder = true
+font = "sans-serif"
+headingFont = "serif"

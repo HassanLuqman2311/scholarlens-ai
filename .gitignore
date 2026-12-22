@@ -13,6 +13,11 @@ __pycache__/
 
 # Data cache & databases (keep samples)
 data/chroma_db/
+data/external/
+models/
+data/collection/*
+!data/collection/template.csv
+!data/collection/README.md
 data/chroma_sessions/
 data/benchmark_chroma/
 data/test_chroma/

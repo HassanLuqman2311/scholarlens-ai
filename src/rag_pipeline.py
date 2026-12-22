@@ -4,6 +4,10 @@ from typing import List, Dict, Any, Tuple, Optional
 import numpy as np
 from src.genai_client import create_gemini_client
 
+# transformers otherwise fetches optional GPU kernels that need `triton`, which is
+# unavailable on Windows, and then the local model fails to load.
+os.environ.setdefault("USE_HUB_KERNELS", "NO")
+
 # Safe PyTorch import
 try:
     import torch

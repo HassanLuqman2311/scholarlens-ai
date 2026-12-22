@@ -22,3 +22,5 @@ ollama>=0.4.7
 plotly>=5.20.0
 tqdm>=4.66.0
 reportlab>=4.1.0
+sentencepiece>=0.2.0
+protobuf>=4.0.0
